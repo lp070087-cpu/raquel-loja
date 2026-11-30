@@ -1,6 +1,7 @@
 import {LOJA} from './dados.js';
 import {api} from './api.js';
 let carregamento;
+export let enderecoPublicado = null;
 /** Only public, allowlisted store information. Credentials never reach this API. */
 export function carregarLoja() {
  if(carregamento)return carregamento;
@@ -16,6 +17,11 @@ export function carregarLoja() {
    if(has('city'))LOJA.cidade=settings.city;
    if(has('state'))LOJA.estado=settings.state;
    if(has('openingHours'))LOJA.horario=[{dia:'Atendimento',hora:settings.openingHours}];
+   enderecoPublicado = {
+     address:has('address'), neighborhood:has('neighborhood'), city:has('city'),
+     state:has('state'), zipCode:has('zipCode'), hours:has('openingHours'),
+     confirmed:settings.addressConfirmed==='true',
+   };
    LOJA.enderecoConfirmado=settings.addressConfirmed==='true';
    document.documentElement.dataset.loja='servidor';return true;
   } catch {document.documentElement.dataset.loja='padrao';return false;}
