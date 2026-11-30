@@ -1,7 +1,16 @@
-import {LOJA,enderecoEmLinha} from './dados.js';
-import {esc} from './utils.js';
-export function localRetirada(){
- const confirmed=LOJA.enderecoConfirmado===true;
- const address=confirmed?enderecoEmLinha(LOJA):'';
- return `<section class="retirada-local"><h3>Como chegar à loja</h3><p>${confirmed?esc(address):'O endereço definitivo será confirmado pela loja. Os dados atuais são de demonstração; confirme o local antes de se deslocar.'}</p>${confirmed?`<a class="btn btn--pequeno btn--contorno" href="${esc('https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(address))}" target="_blank" rel="noopener noreferrer">Abrir rota no mapa</a>`:''}</section>`;
+import { enderecoPublicado } from './loja-api.js';
+import { esc, icone } from './utils.js';
+
+export function localRetirada() {
+  const data = enderecoPublicado;
+  if (!data?.confirmed || !data.address || !data.city || !data.state) {
+    return '<section class="retirada-local painel-dados mb-3"><h3>Onde retirar</h3><p>A loja ainda precisa confirmar o endereço de retirada. Confirme com a equipe antes de sair.</p></section>';
+  }
+  const address = [data.address,data.neighborhood,data.city,data.state,data.zipCode,'Brasil'].filter(Boolean).join(', ');
+  const route = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(address);
+  return `<section class="retirada-local painel-dados mb-3">
+    <h3>Onde retirar</h3><p>${esc(address)}</p>
+    ${data.hours ? `<p>${esc(data.hours)}</p>` : ''}
+    <a class="btn btn--pequeno btn--contorno" href="${esc(route)}" target="_blank" rel="noopener noreferrer">${icone('local',18)} Como chegar</a>
+  </section>`;
 }
