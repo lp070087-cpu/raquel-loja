@@ -67,3 +67,7 @@ body[data-pagina="conta"] .pagina-topo h1 { margin-bottom: 6px; letter-spacing: 
 .conta-auth { border-top: 4px solid var(--amarelo); }
 .conta-form .entrada { min-height: 44px; }
 .conta-empty { background: #fff; border: 1px dashed #c9d4e3; }
+
+.conta-shell{background:#101a2c;color:white}.conta-shell .container{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding-block:12px}.conta-shell a{color:#0c1425;background:#ffd400}.conta-order-details{display:grid;gap:10px;padding-top:12px}.conta-order-details section{padding:12px;border:1px solid var(--borda);border-radius:10px}.conta-order-details h4{margin:0 0 6px}
+
+.conta-order-details:empty{display:none}.conta-order-details section{min-width:0;overflow-wrap:anywhere}
