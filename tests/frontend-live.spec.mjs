@@ -194,7 +194,7 @@ test('pagamento presencial e retirada no painel existente com Neon real',async({
     const o=orders[index];await lookup(o);await expect(page.locator('#atendimento-resultado')).toContainText('45,67');
     expect(await rejected(o,'pickup',{code:o.pickupCode})).toBe(409);
     await page.getByLabel('Método recebido no balcão').selectOption(method);
-    await page.locator('[data-confirm-delivery]').check();
+
     const paid=page.waitForResponse(r=>r.url().endsWith('/complete')&&r.request().method()==='POST');await page.getByRole('button',{name:'Receber e entregar',exact:true}).click();expect((await paid).status()).toBe(200);
     await expect(page.locator('#atendimento-resultado')).toContainText('Atendimento concluído');
     expect(await rejected(o,'payment',{code:o.pickupCode,method})).toBe(409);

@@ -13,8 +13,8 @@ test('atendimento automático e recebimento com entrega em um botão — API sim
  await page.goto('/admin/funcionario.html');const code=page.getByLabel('Código de retirada',{exact:true});await code.fill('00123');
  await expect(page.locator('#atendimento-resultado')).toContainText('Cliente Teste');expect(lookups).toBe(1);
  const confirm=page.getByRole('button',{name:'Receber e entregar',exact:true});await expect(confirm).toBeDisabled();
- await page.getByLabel('Método recebido no balcão').selectOption('PIX');await expect(confirm).toBeDisabled();
- await page.locator('[data-confirm-delivery]').check();await expect(confirm).toBeEnabled();
+ await page.getByLabel('Método recebido no balcão').selectOption('PIX');await expect(confirm).toBeEnabled();
+ await expect(page.locator('[data-confirm-delivery]')).toHaveCount(0);
  await mkdir('evidence/account-finish',{recursive:true});
  for(const width of [320,375,390,430,768,1024,1440]){await page.setViewportSize({width,height:950});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
  await confirm.click();await expect(page.locator('.atendimento-success')).toContainText('Atendimento concluído');await expect(code).toHaveValue('');await expect(code).toBeEnabled();expect(completed).toBe(1);expect(dialogs).toEqual([]);

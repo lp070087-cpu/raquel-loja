@@ -68,7 +68,7 @@ for(const [round,method] of [[1,'PIX'],[2,'CARD']])test(`rodada adicional ${roun
  await page.getByLabel('Código de retirada',{exact:true}).fill(order.pickupCode);await page.getByRole('button',{name:'Consultar pedido',exact:true}).click();await expect(page.locator('#atendimento-resultado')).toContainText(order.orderNumber);
  await expect(page.locator('#atendimento-resultado')).toContainText(first.name);await expect(page.locator('#atendimento-resultado')).toContainText(second.name);
  await page.getByLabel('Método recebido no balcão').selectOption(method);await demonstrate(page,`rodada ${round} — atendimento pelo código, método ${method}`);
- await page.locator('[data-confirm-delivery]').check();await submit(page,'/staff/orders/'+order.id+'/complete','POST','Receber e entregar');
+ await submit(page,'/staff/orders/'+order.id+'/complete','POST','Receber e entregar');
  expect(await apiStatus(page,'/staff/orders/'+order.id+'/pickup','POST',{code:order.pickupCode})).toBe(409);
  await browserApi(page,'/auth/logout','POST');await page.goto('/conta',{waitUntil:'domcontentloaded'});
  await page.getByLabel('E-mail',{exact:true}).fill(email);await page.getByLabel('Senha',{exact:true}).fill(secret);await page.getByRole('button',{name:'Entrar',exact:true}).click();
@@ -116,7 +116,7 @@ test('Vercel + Neon testing: cadastro, compra, pagamento e retirada reais',async
  await expect(page.locator('#atendimento-pedido')).toHaveCount(0);
  await demonstrate(page,'4 — atendente consulta somente pelo código e confere os produtos');
  expect(await apiStatus(page,'/staff/orders/'+order.id+'/pickup','POST',{code:order.pickupCode})).toBe(409);
- page.on('dialog',dialog=>dialog.accept());await page.getByLabel('Método recebido no balcão').selectOption('CASH');await page.locator('[data-confirm-delivery]').check();await submit(page,'/staff/orders/'+order.id+'/complete','POST','Receber e entregar');
+ page.on('dialog',dialog=>dialog.accept());await page.getByLabel('Método recebido no balcão').selectOption('CASH');await submit(page,'/staff/orders/'+order.id+'/complete','POST','Receber e entregar');
  await demonstrate(page,'5 — pagamento e retirada registrados em um botão, somente em testing');
  expect(await apiStatus(page,'/staff/orders/'+order.id+'/payment','POST',{code:order.pickupCode,method:'CASH'})).toBe(409);
  expect(await apiStatus(page,'/staff/orders/'+order.id+'/pickup','POST',{code:order.pickupCode})).toBe(409);await expect(page.getByLabel('Código de retirada',{exact:true})).toHaveValue('');await page.screenshot({path:folder+'/staff-completed-390.png'});

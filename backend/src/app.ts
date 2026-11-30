@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
@@ -605,7 +606,7 @@ export async function buildApp(db: PrismaClient, config: Config) {
                     const pickupCode = await reservePickupCode(tx, config.secret);
                     const created = await tx.order.create({
                         data: {
-                            userId: s.userId, idempotencyKey: input.idempotencyKey, orderNumber: `RQ-${Date.now()}-${token().slice(0, 6).toUpperCase()}`, fulfillmentType: input.fulfillmentType, paymentMethod: 'ON_PICKUP', subtotalCents, discountCents, shippingCents: 0, totalCents: subtotalCents - discountCents, pickupCodeHash: pickupCode.codeHash, pickupCodeEncrypted: pickupCode.encrypted, items: { create: c.items.map(i => ({
+                            userId: s.userId, idempotencyKey: input.idempotencyKey, orderNumber: `RM-${randomBytes(5).toString('hex').toUpperCase()}`, fulfillmentType: input.fulfillmentType, paymentMethod: 'ON_PICKUP', subtotalCents, discountCents, shippingCents: 0, totalCents: subtotalCents - discountCents, pickupCodeHash: pickupCode.codeHash, pickupCodeEncrypted: pickupCode.encrypted, items: { create: c.items.map(i => ({
                                     productId: i.productId, skuSnapshot: i.product.sku, nameSnapshot: i.product.name, unitPriceCents: i.product.priceCents, quantity: i.quantity, totalCents: i.quantity * i.product.priceCents
                                 })) }
                         }, include: { items: true }
@@ -636,6 +637,8 @@ export async function buildApp(db: PrismaClient, config: Config) {
                         order = existing;
                         break;
                     }
+                    if (attempt < 2 && Array.isArray(e.meta?.target) && e.meta.target.includes('orderNumber'))
+                        continue;
                 }
                 throw e;
             }

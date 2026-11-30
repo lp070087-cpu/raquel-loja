@@ -26,7 +26,7 @@ test('etapa pendente — preparação, funcionário, pagamento, retirada e retor
  await page.goto('/admin/painel.html',{waitUntil:'commit'});await expect(page).toHaveURL(/admin\/funcionario.html/);await expect(page.locator('html')).toHaveAttribute('data-admin-ready','true');
  await section(page,'atendimento');await page.getByLabel('Código de retirada',{exact:true}).fill(code);await page.getByRole('button',{name:'Consultar pedido',exact:true}).click();await expect(page.locator('#atendimento-resultado')).toContainText(order.orderNumber);
  expect(await apiStatus(page,'/staff/orders/'+order.id+'/pickup','POST',{code})).toBe(409);
- page.on('dialog',dialog=>dialog.accept());await page.getByLabel('Método recebido no balcão').selectOption('CASH');await page.locator('[data-confirm-delivery]').check();await submit(page,'/staff/orders/'+order.id+'/complete','POST','Receber e entregar');
+ page.on('dialog',dialog=>dialog.accept());await page.getByLabel('Método recebido no balcão').selectOption('CASH');await submit(page,'/staff/orders/'+order.id+'/complete','POST','Receber e entregar');
  expect(await apiStatus(page,'/staff/orders/'+order.id+'/payment','POST',{code,method:'CASH'})).toBe(409);
  expect(await apiStatus(page,'/staff/orders/'+order.id+'/cancel','POST',{code,reason:'Paid cancellation blocked'})).toBe(409);
  await expect(page.locator('#atendimento-resultado')).toContainText('Atendimento concluído');expect(await apiStatus(page,'/staff/orders/'+order.id+'/pickup','POST',{code})).toBe(409);
