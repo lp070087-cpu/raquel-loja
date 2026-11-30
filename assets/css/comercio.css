@@ -16,3 +16,10 @@
 @media (prefers-reduced-motion: reduce) {
   .checkout *, .carrinho *, .confirmacao * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+@media (max-width: 600px) {
+  .confirmacao, .detalhe-pedido, .painel-dados { min-width: 0; }
+  .painel-dados__linha { gap: 8px; }
+  .painel-dados__linha .val { min-width: 0; overflow-wrap: anywhere; }
+  .codigo-retirada__acoes { flex-wrap: wrap; }
+}

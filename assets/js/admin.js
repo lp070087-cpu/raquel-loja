@@ -11,7 +11,7 @@ const adminMenu = [
   ['produtos','Produtos','caixa'], ['categorias','Categorias','etiqueta'], ['estoque','Estoque','grafico'], ['clientes','Clientes','usuarios'],
   ['funcionarios','Funcionários','usuarios'], ['cupons','Cupons','etiqueta'],
   ['pagamentos','Pagamentos','carteira'], ['relatorios','Relatórios','grafico'],
-  ['configuracoes','Configurações','ajuste'],
+  ['configuracoes','Configurações','ajuste'], ['minha-conta','Minha conta','escudo'],
 ];
 const staffMenu = [['atendimento','Atendimento','loja'], ['dashboard','Dashboard','painel'], ['pedidos','Pedidos','sacola'], ['retiradas','Retiradas','caixa'], ['clientes','Clientes','usuarios'], ['historico','Histórico','relogio']];
 export const destinoPorPerfil = user => user?.role === 'ADMIN' ? 'painel.html' : user?.role === 'STAFF' ? 'funcionario.html' : null;

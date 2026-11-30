@@ -242,6 +242,25 @@ export async function montarGestao(root,section,refresh) {
       const {summary,statuses,payments,topProducts,notice}=await api('/admin/reports');
       mount(root,resumoRelatorios({summary,statuses,payments,topProducts,notice}));return;
     }
+    if(section==='minha-conta') {
+      const {user}=await api('/profile');
+      mount(root,`<section class="painel"><div class="painel__corpo"><h2>Credenciais do painel</h2>
+        <p>E-mail de acesso: <strong>${esc(user.email)}</strong></p>
+        <div class="admin-actions">${button('change-email','','Alterar e-mail')}${button('change-password','','Alterar senha')}</div>
+        <p class="micro texto-2">Para autorizar um aparelho de balcão, use Funcionários → Acesso rápido do balcão.</p>
+      </div></section>`);
+      root.querySelector('[data-change-email]').addEventListener('click',()=>editor(root,'Alterar e-mail',
+        input('email','Novo e-mail',user.email,'required type="email" maxlength="254" autocomplete="email"')+password(),
+        data=>save('/profile','PATCH',{email:data.email.trim(),currentPassword:data.currentPassword})));
+      root.querySelector('[data-change-password]').addEventListener('click',()=>editor(root,'Alterar senha',
+        input('password','Nova senha','','required type="password" minlength="10" maxlength="128" autocomplete="new-password"')+
+        input('confirmation','Confirmar nova senha','','required type="password" minlength="10" maxlength="128" autocomplete="new-password"')+password(),
+        async data=>{
+          if(data.password!==data.confirmation)throw new Error('As novas senhas precisam ser iguais.');
+          await save('/profile/password','POST',{password:data.password,currentPassword:data.currentPassword});
+        }));
+      return;
+    }
     if(section==='configuracoes') {
       const {settings}=await api('/admin/settings');
       mount(root,'<section class="painel"><div class="painel__corpo"><h2>Formas de atendimento</h2><p>Retirada na loja ativa, com pagamento presencial e código de 5 dígitos.</p><label class="admin-check"><input type="checkbox" checked disabled> Retirada na loja ativa</label><label class="admin-check"><input type="checkbox" disabled aria-describedby="delivery-setting-notice"> Entrega em domicílio</label><p id="delivery-setting-notice" class="micro texto-2">Entrega desativada. A ativação ficará disponível após configurar as áreas atendidas, os valores e o processo de entrega. Nenhum frete é cobrado pelo site.</p></div></section><p class="texto-2">Dados públicos de contato da loja. Banco e segurança são gerenciados separadamente.</p>');

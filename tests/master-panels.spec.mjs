@@ -47,7 +47,7 @@ test('1 — administração real e gestão de produtos, estoque, equipe e cupons
  fixture=await new Promise((resolve,reject)=>{const child=fork('dist/scripts/admin-browser-fixture.js',[],{cwd:backend,execArgv:[],stdio:['ignore','ignore','ignore','ipc']});const timer=setTimeout(()=>{child.kill();reject(new Error('Controlled management fixture timed out.'));},60000);child.once('message',data=>{clearTimeout(timer);data.error?reject(new Error('Controlled management fixture failed.')):resolve(data);});child.once('error',()=>{clearTimeout(timer);reject(new Error('Fixture startup failed.'));});});
  prefix='gestao-'+Date.now()+'-'+randomBytes(3).toString('hex');
  await page.setViewportSize({width:1440,height:950});await employeeLogin(page,fixture.admin,'ADMIN');
- await expect(page.locator('#menu-admin [data-secao]')).toHaveCount(13);await expect(page.locator('.cartao-metrica')).toHaveCount(6);
+ await expect(page.locator('#menu-admin [data-secao]')).toHaveCount(14);await expect(page.locator('.cartao-metrica')).toHaveCount(6);
  await captureWidths(page,'admin-dashboard');
  await section(page,'categorias');await page.getByRole('button',{name:'Nova categoria',exact:true}).click();
  await page.getByLabel('Nome',{exact:true}).fill('Categoria '+prefix);await page.getByLabel('Identificador',{exact:true}).fill(prefix);await password(page,fixture.admin.password);

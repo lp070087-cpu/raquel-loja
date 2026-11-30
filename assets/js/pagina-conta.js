@@ -10,6 +10,7 @@ const sections = { overview:'Visão geral', profile:'Meu perfil', addresses:'End
 const statusNames = { PENDING:'Aguardando atendimento', CONFIRMED:'Confirmado', PROCESSING:'Em preparação', READY:'Pronto para retirada', SHIPPED:'Enviado', DELIVERED:'Entregue', COMPLETED:'Concluído', CANCELLED:'Cancelado', PENDING_PAYMENT:'Pagamento pendente', PAID:'Pago', UNPAID:'Pendente' };
 const paymentNames = { PENDING:'Pendente', PAID:'Pago', FAILED:'Não concluído', REFUNDED:'Reembolsado', CANCELLED:'Cancelado' };
 const methodNames = { PIX:'Pix presencial', CARD:'Cartão na maquininha', ON_PICKUP:'Na retirada, diretamente na loja',CASH:'Dinheiro na retirada' };
+let resetToken;
 let root, user, active=new URLSearchParams(location.search).get('secao')==='pedidos'?'orders':'overview', sequence=0;
 const money = cents => moeda(cents / 100);
 const date = value => new Date(value).toLocaleString('pt-BR');
@@ -29,7 +30,13 @@ export async function montarConta() {
   root.addEventListener('change',event=>{ const form=event.target.closest('[data-form="motorcycle"]'); if(form && ['brand','model','version'].includes(event.target.name)) motorcycleOptions(form,event.target.name); });
   frame('<div class="conta-skeleton" aria-label="Carregando sua conta"></div><div class="conta-skeleton"></div>');
   const params=new URLSearchParams(location.search);
-  if(params.get('reset')) { renderAuth('reset'); return; }
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  resetToken = fragment.get('reset') || params.get('reset');
+  if(resetToken) {
+    history.replaceState(null,'',location.pathname);
+    renderAuth('reset');
+    return;
+  }
   if(params.get('verify')) { try { await api('/auth/verify-email',{method:'POST',body:{token:params.get('verify')}}); history.replaceState(null,'','conta.html'); renderAuth(); message('E-mail verificado. Entre para continuar.'); } catch(error) { renderAuth(); message(error.message,true); } return; }
   try { user=(await api('/auth/me')).user; } catch(error) { renderAuth(); if(error.status!==401) message(error.message,true); }
   if(user) await initializeAccount();
@@ -104,7 +111,7 @@ async function handleSubmit(event) {
   try {
     if(kind==='login'||kind==='register') { if(kind==='login') body.remember=form.elements.remember.checked; user=(await api(`/auth/${kind}`,{method:'POST',body})).user; await initializeAccount(); window.dispatchEvent(new CustomEvent('raquel:auth-changed',{detail:{user}})); afterLogin(); }
     else if(kind==='forgot') { const result=await api('/auth/forgot-password',{method:'POST',body}); message(result.message||'Se o e-mail estiver cadastrado, você receberá instruções quando o serviço estiver configurado.'); }
-    else if(kind==='reset') { await api('/auth/reset-password',{method:'POST',body:{token:new URLSearchParams(location.search).get('reset'),password:body.password}}); history.replaceState(null,'','conta.html'); renderAuth(); message('Senha redefinida. Entre com sua nova senha.'); }
+    else if(kind==='reset') { await api('/auth/reset-password',{method:'POST',body:{token:resetToken,password:body.password}}); resetToken=undefined; renderAuth(); message('Senha redefinida. Entre com sua nova senha.'); }
     else if(kind==='profile') { if(!body.currentPassword) delete body.currentPassword; user=(await api('/profile',{method:'PATCH',body})).user; await renderAccount(); message('Seus dados foram atualizados.'); }
     else if(kind==='password') { await api('/profile/password',{method:'POST',body}); form.reset(); message('Senha alterada com segurança.'); }
     else if(kind==='address'||kind==='motorcycle') { const address=kind==='address'; body[address?'isDefault':'isPrimary']=form.elements[address?'isDefault':'isPrimary'].checked; if(address) body.state=body.state.toUpperCase(); else { body.year=Number(body.year); body.version=body.version||null; } await api(`/${address?'addresses':'motorcycles'}${form.dataset.id?`/${encodeURIComponent(form.dataset.id)}`:''}`,{method:form.dataset.id?'PATCH':'POST',body}); await renderAccount(); message(address?'Endereço salvo.':'Moto salva.'); }

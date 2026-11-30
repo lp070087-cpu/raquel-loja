@@ -39,7 +39,7 @@ test('13 módulos ADMIN carregam dados reais e terminam o estado de carregamento
  await page.getByRole('button',{name:'Entrar no painel',exact:true}).click({noWaitAfter:true});
  await expect(page).toHaveURL(/admin\/painel.html/);
  await expect(page.locator('html')).toHaveAttribute('data-admin-ready','true');
- await expect(page.locator('#menu-admin [data-secao]')).toHaveCount(13);
+ await expect(page.locator('#menu-admin [data-secao]')).toHaveCount(14);
  const modules=[
   ['dashboard','dashboard','metrics'],['produtos','products','products'],['categorias','categories','categories'],
   ['estoque','stock','products'],['pedidos','orders','orders'],['clientes','customers','customers'],

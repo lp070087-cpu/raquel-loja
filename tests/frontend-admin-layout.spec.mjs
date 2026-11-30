@@ -193,3 +193,37 @@ test('nome e PIN no computador autorizado, sem e-mail no atendimento — API sim
  });
  await page.goto('/admin/login.html');await page.getByRole('button',{name:'Entrar com nome e PIN',exact:true}).click();await expect(page.getByLabel('E-mail',{exact:true})).toBeHidden();await page.getByLabel('Atendente',{exact:true}).selectOption('staff-test');await page.getByLabel('PIN individual',{exact:true}).fill('492716');await page.getByRole('button',{name:'Iniciar atendimento',exact:true}).click();await expect(page).toHaveURL(/funcionario\.html/);await expect(page.locator('#menu-admin a')).toHaveCount(6);expect(received).toEqual({employeeId:'staff-test',pin:'492716'});await expect(page.getByRole('button',{name:'Trocar atendente',exact:true})).toBeVisible();
 });
+
+test('administradora altera e-mail e senha com confirmação no celular',async({page})=>{
+  let email='admin@example.test', password='initial-example-test';
+  await page.route('**/api/**',async route=>{
+    const req=route.request(), path=new URL(req.url()).pathname;
+    const user={name:'Admin teste', email, role:'ADMIN'};
+    if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'http://127.0.0.1:8000','access-control-allow-credentials':'true','access-control-allow-headers':'content-type,x-csrf-token','access-control-allow-methods':'GET,POST,PATCH,OPTIONS'}});
+    const headers={'access-control-allow-origin':'http://127.0.0.1:8000','access-control-allow-credentials':'true'};
+    if(req.method()==='GET')return route.fulfill({headers,json:path.endsWith('/csrf')?{csrfToken:'fixture'}:{user,settings:{}}});
+    const body=req.postDataJSON();
+    if(body.currentPassword!==password)return route.fulfill({headers,status:401,json:{error:'INVALID_CREDENTIALS',message:'Senha atual incorreta.'}});
+    if(path.endsWith('/profile'))email=body.email;
+    if(path.endsWith('/password'))password=body.password;
+    return route.fulfill({headers,json:{user:{...user,email}}});
+  });
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/admin/painel.html#minha-conta');
+  await page.getByRole('button',{name:'Alterar e-mail'}).click();
+  await page.getByLabel('Novo e-mail').fill('novo@example.test');
+  await page.getByLabel('Sua senha atual').fill('incorrect-example');
+  await page.getByRole('button',{name:'Salvar alterações'}).click();
+  await expect(page.getByRole('alert')).toHaveText('Senha atual incorreta.');
+  await page.getByLabel('Sua senha atual').fill(password);
+  await page.getByRole('button',{name:'Salvar alterações'}).click();
+  await expect(page.getByText('novo@example.test')).toBeVisible();
+  await page.getByRole('button',{name:'Alterar senha'}).click();
+  await page.getByLabel('Nova senha',{exact:true}).fill('new-example-fixture');
+  await page.getByLabel('Confirmar nova senha').fill('new-example-fixture');
+  await page.getByLabel('Sua senha atual').fill(password);
+  await page.getByRole('button',{name:'Salvar alterações'}).click();
+  await expect(page.getByRole('heading',{name:'Credenciais do painel'})).toBeVisible();
+  expect(password).toBe('new-example-fixture');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

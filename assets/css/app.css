@@ -1456,3 +1456,16 @@ body:has(.menu-lateral__dialogo[open]) { overflow: hidden; }
 @media print {
   .menu-lateral__abrir.btn, .menu-lateral__dialogo { display: none !important; }
 }
+
+/* Mobile inputs stay legible when the keyboard opens on iOS. */
+@media (max-width: 767px) {
+  input.entrada, textarea.entrada, select.entrada,
+  input[type="search"] { font-size: 16px; }
+  input.entrada, textarea.entrada, select.entrada { max-width: 100%; min-height: 44px; }
+  .menu-lateral__dialogo { padding-block-end: env(safe-area-inset-bottom, 0px); }
+  .menu-lateral__fechar { margin-top: max(12px, env(safe-area-inset-top, 0px)); }
+  .container { padding-left: max(var(--lateral), env(safe-area-inset-left, 0px)); padding-right: max(var(--lateral), env(safe-area-inset-right, 0px)); }
+}
+@media (max-width: 767px) {
+  body { padding-top: env(safe-area-inset-top, 0px); }
+}

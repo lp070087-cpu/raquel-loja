@@ -1,5 +1,6 @@
 // Cookies HttpOnly carry the session; browser storage never carries credentials.
 export const apiBase = (globalThis.RAQUEL_API_URL || document.querySelector('meta[name="api-url"]')?.content || (['localhost', '127.0.0.1'].includes(location.hostname) ? `http://${location.hostname}:3001/api` : '/api')).replace(/\/$/, '');
+const timeoutSignal = () => typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(15000) : undefined;
 let csrfToken;
 let csrfRequest;
 export class ApiError extends Error {
@@ -7,7 +8,7 @@ export class ApiError extends Error {
 }
 export async function getCsrf() {
   if (csrfToken) return csrfToken;
-  if (!csrfRequest) csrfRequest = fetch(`${apiBase}/auth/csrf`, { credentials: 'include', signal: AbortSignal.timeout(15000) }).then(async response => {
+  if (!csrfRequest) csrfRequest = fetch(`${apiBase}/auth/csrf`, { credentials: 'include', signal: timeoutSignal() }).then(async response => {
     if (!response.ok) throw new ApiError('Não foi possível iniciar uma conexão segura.', response.status);
     csrfToken = (await response.json()).csrfToken;
     return csrfToken;
@@ -20,7 +21,7 @@ export async function api(path, options = {}) {
   if (options.body !== undefined) headers.set('Content-Type', 'application/json');
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) headers.set('X-CSRF-Token', await getCsrf());
   let response;
-  try { response = await fetch(`${apiBase}${path}`, { ...options, method, headers, signal: options.signal || AbortSignal.timeout(15000), credentials: 'include', body: options.body === undefined ? undefined : JSON.stringify(options.body) }); }
+  try { response = await fetch(`${apiBase}${path}`, { ...options, method, headers, signal: options.signal || timeoutSignal(), credentials: 'include', body: options.body === undefined ? undefined : JSON.stringify(options.body) }); }
   catch { throw new ApiError('Não foi possível conectar à loja. Verifique sua conexão e tente novamente.', 0); }
   const data = response.status === 204 ? {} : await response.json().catch(() => ({}));
   if (!response.ok) {
