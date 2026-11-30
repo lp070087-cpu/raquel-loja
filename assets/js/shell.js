@@ -162,6 +162,7 @@ function htmlFooter(raiz) {
     </div>
 
     <div class="footer__base">
+      <a href="${p}admin/login.html">Área da equipe</a>
       <span>© ${ano} ${esc(LOJA.nome)} — CNPJ 00.000.000/0001-00 (exemplo)</span>
       <span class="footer__aviso">Apresentação demonstrativa. Preços, estoque e avaliações são exemplos e serão substituídos pelos dados reais da loja.</span>
     </div>
