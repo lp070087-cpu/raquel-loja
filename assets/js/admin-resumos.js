@@ -63,3 +63,27 @@ export function organizarConfiguracoes(form){
   const fields=groups.map(([title,names])=>{const fieldset=document.createElement('fieldset');fieldset.className='admin-settings-group';const legend=document.createElement('legend');legend.textContent=title;fieldset.append(legend);for(const name of names){const label=form.elements[name]?.closest('label');if(label)fieldset.append(label);}return fieldset;});
   grid.replaceChildren(...fields);grid.classList.add('admin-settings-fields');
 }
+
+export function montarMapaConfiguracoes(form) {
+  const fields = ['address','neighborhood','city','state','zipCode'].map(name=>form.elements[name]);
+  const card = document.createElement('section');
+  card.className = 'admin-map-preview';
+  card.innerHTML = `<h3>Localização da loja</h3><p class="micro texto-2">Confira a rua e o número no mapa antes de confirmar o endereço. O CEP sozinho indica apenas uma região.</p>
+    <div class="admin-actions"><button type="button" class="btn btn--pequeno btn--contorno" data-map>Conferir no mapa</button>
+    <a class="btn btn--pequeno btn--contorno" target="_blank" rel="noopener noreferrer" hidden>Abrir no Google Maps</a></div>
+    <p role="status" class="micro texto-2"></p><iframe title="Prévia do endereço da loja" loading="lazy" referrerpolicy="no-referrer" hidden></iframe>`;
+  form.querySelector('.admin-settings-fields').after(card);
+  const frame=card.querySelector('iframe'),link=card.querySelector('a'),status=card.querySelector('[role="status"]');
+  card.querySelector('[data-map]').addEventListener('click',()=>{
+    const cep=form.elements.zipCode.value.replace(/\D/g,'');
+    if(cep.length!==8){status.textContent='Informe um CEP de 8 números para conferir o mapa.';form.elements.zipCode.focus();return;}
+    const query=encodeURIComponent([...fields.map(field=>field.value.trim()).filter(Boolean),'Brasil'].join(', '));
+    frame.src=`https://maps.google.com/maps?q=${query}&output=embed`;
+    link.href=`https://www.google.com/maps/search/?api=1&query=${query}`;
+    frame.hidden=link.hidden=false;
+    status.textContent='Confira se o ponto corresponde à entrada da loja.';
+  });
+  for(const field of fields)field.addEventListener('input',()=>{
+    if(!frame.hidden){frame.hidden=link.hidden=true;frame.removeAttribute('src');status.textContent='Endereço alterado. Confira o mapa novamente.';}
+  });
+}

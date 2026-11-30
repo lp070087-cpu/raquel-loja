@@ -44,6 +44,12 @@ test('gestão limpa, menu prioritário e vitrine mobile em duas colunas', async 
   await expect(page.locator('#atendimento-pedido')).toHaveCount(0);
   await page.locator('[data-secao="produtos"]').click();
   await expect(page.locator('.admin-item-card')).toHaveCount(4);
+  await page.locator('[data-quick-price]').first().click();
+  await expect(page.getByLabel('Preço (R$)',{exact:true})).toHaveValue('45,90');
+  await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await page.locator('[data-quick-stock]').first().click();
+  await expect(page.getByLabel('Quantidade final',{exact:true})).toHaveValue('12');
+  await page.getByRole('button',{name:'Cancelar',exact:true}).click();
   await expect.poll(()=>page.locator('.admin-item-card__photo').first().evaluate(image=>image.complete&&image.naturalWidth>0)).toBe(true);
   await expect(page.locator('#menu-admin a').nth(0)).toHaveAttribute('href','#atendimento');
   await expect(page.locator('#menu-admin a').nth(1)).toHaveAttribute('href','#dashboard');

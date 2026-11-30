@@ -1,4 +1,5 @@
-import {cardsPagamentos,resumoRelatorios,organizarConfiguracoes} from './admin-resumos.js';
+import { botoesComprovante, imprimirComprovante } from './admin-comprovante.js';
+import {cardsPagamentos,resumoRelatorios,organizarConfiguracoes,montarMapaConfiguracoes} from './admin-resumos.js';
 import {montarAcessosBalcao} from './admin-balcao.js';
 import { api } from './api.js';
 import { esc, moeda, avisar, icone } from './utils.js';
@@ -34,13 +35,41 @@ function stockProduct(product) {
   return `<div class="admin-stock-product">${image}${stockIcon(product)}<div><strong>${esc(product.name)}</strong>${category}</div></div>`;
 }
 
+const quickValue = (kind, product, value) => `<button type="button" class="admin-quick-value" data-quick-${kind}="${esc(product.id)}" aria-label="${kind==='price'?'Editar preço':'Editar estoque'} de ${esc(product.name)}">${value}${icone('lapis',14)}</button>`;
+function bindQuickValues(root, products, save) {
+  root.addEventListener('click', event => {
+    const target = event.target.closest('[data-quick-price],[data-quick-stock]');
+    if (!target) return;
+    const isPrice = target.hasAttribute('data-quick-price');
+    const product = products.find(item => item.id === (target.dataset.quickPrice ?? target.dataset.quickStock));
+    const value = isPrice ? (product.priceCents/100).toFixed(2).replace('.',',') : product.stock;
+    const field = isPrice
+      ? input('value','Preço (R$)',value,'required inputmode="decimal" maxlength="16"')
+      : input('value','Quantidade final',value,'required type="number" min="0" max="1000000" step="1"');
+    editor(root,`${isPrice?'Editar preço':'Editar estoque'}: ${product.name}`,field +
+      (isPrice?'':input('reason','Motivo do ajuste','','required minlength="3" maxlength="300"'))+password(),async data => {
+      const raw = data.value.trim();
+      if (isPrice) {
+        const valid = /^\d+(?:[,.]\d{1,2})?$/.test(raw);
+        const priceCents = cents(raw.replace(',','.'));
+        if (!valid || priceCents < 1 || priceCents > 100000000) throw new Error('Informe um preço válido, como 20,50.');
+        await save(`/admin/products/${encodeURIComponent(product.id)}`,'PATCH',{priceCents,currentPassword:data.currentPassword});
+      } else {
+        const stock = Number(raw);
+        if (!raw || !Number.isInteger(stock) || stock < 0 || stock > 1000000 || stock === product.stock) throw new Error('Informe uma quantidade inteira diferente do estoque atual.');
+        await save(`/admin/stock/${encodeURIComponent(product.id)}`,'POST',{delta:stock-product.stock,expectedStock:product.stock,reason:data.reason.trim(),currentPassword:data.currentPassword});
+      }
+    });
+  });
+}
+
 function cardsGestao(items,type) {
   if(!items.length)return '<div class="painel"><div class="painel__corpo">Nenhum registro encontrado.</div></div>';
   return `<div class="admin-card-grid" data-card-kind="${type}">${items.map(item=>{
     const product=type==='product';
     const photo=product?item.images?.[0]?.imageUrl:item.imageUrl;
     const image=photo?`<img class="admin-item-card__photo" src="${esc(photo.startsWith('public/')?'../'+photo:photo)}" alt="${esc(item.name)}" loading="lazy" decoding="async">`:'<div class="admin-item-card__photo admin-item-card__photo--empty">Sem foto</div>';
-    return `<article class="admin-item-card"><div class="admin-item-card__top"><span class="admin-tag ${item.active?'admin-tag--active':''}">${item.active?'Ativo':'Inativo'}</span><span class="micro texto-2">${product?stockIcon(item):'Categoria'}</span></div>${image}<h2>${esc(item.name)}</h2><p class="micro texto-2">${esc(product?item.sku:item.slug)}</p>${product?`<p class="admin-item-card__category">${esc(item.category?.name||'Sem categoria')}</p><dl class="admin-item-card__values"><div><dt>Preço</dt><dd>${money(item.priceCents)}</dd></div><div><dt>Estoque</dt><dd>${esc(item.stock)} un.</dd></div></dl>`:''}<div class="admin-item-card__actions">${button(`edit-${type}`,item.id,'Editar')}${item.active?button(`disable-${type}`,item.id,'Desativar'):''}</div></article>`;
+    return `<article class="admin-item-card"><div class="admin-item-card__top"><span class="admin-tag ${item.active?'admin-tag--active':''}">${item.active?'Ativo':'Inativo'}</span><span class="micro texto-2">${product?stockIcon(item):'Categoria'}</span></div>${image}<h2>${esc(item.name)}</h2><p class="micro texto-2">${esc(product?item.sku:item.slug)}</p>${product?`<p class="admin-item-card__category">${esc(item.category?.name||'Sem categoria')}</p><dl class="admin-item-card__values"><div><dt>Preço</dt><dd>${quickValue('price',item,money(item.priceCents))}</dd></div><div><dt>Estoque</dt><dd>${quickValue('stock',item,esc(item.stock)+' un.')}</dd></div></dl>`:''}<div class="admin-item-card__actions">${button(`edit-${type}`,item.id,'Editar')}${item.active?button(`disable-${type}`,item.id,'Desativar'):''}</div></article>`;
   }).join('')}</div>`;
 }
 function mount(root,html,actions='') {
@@ -129,6 +158,7 @@ export async function montarGestao(root,section,refresh) {
     if(section==='produtos') {
       const [data,{categories}]=await Promise.all([api(caminhoLista('/admin/products','admin-products')),api('/admin/categories')]),{products}=data;
       mount(root,cardsGestao(products,'product'),button('new-product','','Novo produto'));
+      bindQuickValues(root,products,save);
       controlesLista(root,'admin-products',products,data,refresh,{search:'Buscar por nome ou SKU'});
       const state=estadoLista('admin-products'),filters=document.createElement('div');
       filters.className='admin-category-filters';filters.setAttribute('role','group');filters.setAttribute('aria-label','Filtrar produtos por categoria');
@@ -162,7 +192,8 @@ export async function montarGestao(root,section,refresh) {
     if(section==='estoque') {
       const data=await api(caminhoLista('/admin/stock','admin-stock')),{products,movements}=data;
       const summary=data.summary;
-      mount(root,`${summary?`<div class="admin-stock-overview">${metrics([["Produtos cadastrados",summary.totalProducts],["Unidades em estoque",summary.totalUnits],["Estoque baixo (1 a 5)",summary.lowStock],["Sem estoque",summary.outOfStock]])}</div>`:""}<p class="admin-section-note">Visão geral de todo o estoque. Reposição: de 1 a 5 unidades. Produtos zerados aparecem separadamente.</p><div data-stock-list class="admin-stock-list">${tabelaEquipe(['Produto','Código / SKU','Preço','Disponível','Ação'],products.map(p=>[stockProduct(p),esc(p.sku),money(p.priceCents),`<span class="admin-tag ${p.stock===0?'admin-stock-badge--out':p.stock<=5?'admin-stock-badge--low':'admin-tag--active'}">${p.stock===0?'Sem estoque · ':p.stock<=5?'Baixo · ':''}${esc(p.stock)} un.</span>`,button('stock',p.id,'Ajustar estoque')]))}</div><h2>Últimas 50 movimentações</h2>${tabelaEquipe(['Data','Produto','Quantidade','Motivo','Responsável'],movements.map(m=>[dataEquipe(m.createdAt),esc(products.find(p=>p.id===m.entityId)?.name||m.entityId),esc(m.details?.delta),esc(m.details?.reason),esc(m.actor?.name||m.actorId||'Equipe')]))}`);
+      mount(root,`${summary?`<div class="admin-stock-overview">${metrics([["Produtos cadastrados",summary.totalProducts],["Unidades em estoque",summary.totalUnits],["Estoque baixo (1 a 5)",summary.lowStock],["Sem estoque",summary.outOfStock]])}</div>`:""}<p class="admin-section-note">Visão geral de todo o estoque. Reposição: de 1 a 5 unidades. Produtos zerados aparecem separadamente.</p><div data-stock-list class="admin-stock-list">${tabelaEquipe(['Produto','Código / SKU','Preço','Disponível','Ação'],products.map(p=>[stockProduct(p),esc(p.sku),quickValue('price',p,money(p.priceCents)),quickValue('stock',p,`<span class="admin-tag ${p.stock===0?'admin-stock-badge--out':p.stock<=5?'admin-stock-badge--low':'admin-tag--active'}">${p.stock===0?'Sem estoque · ':p.stock<=5?'Baixo · ':''}${esc(p.stock)} un.</span>`),button('stock',p.id,'Ajustar estoque')]))}</div><h2>Últimas 50 movimentações</h2>${tabelaEquipe(['Data','Produto','Quantidade','Motivo','Responsável'],movements.map(m=>[dataEquipe(m.createdAt),esc(products.find(p=>p.id===m.entityId)?.name||m.entityId),esc(m.details?.delta),esc(m.details?.reason),esc(m.actor?.name||m.actorId||'Equipe')]))}`);
+      bindQuickValues(root,products,save);
       controlesLista(root.querySelector('[data-stock-list]'),'admin-stock',products,data,refresh,{search:'Buscar produto ou código'});
       const stockState=estadoLista('admin-stock'),filters=document.createElement('div');filters.className='admin-category-filters';filters.setAttribute('role','group');filters.setAttribute('aria-label','Filtrar disponibilidade do estoque');filters.innerHTML=[['all','Todos os produtos'],['low','Estoque baixo (1 a 5)'],['out','Sem estoque']].map(([value,title])=>`<button class="btn btn--pequeno btn--contorno" type="button" data-stock-status="${value}" aria-pressed="${(stockState.stockStatus||'all')===value}">${title}</button>`).join('');root.querySelector('[data-stock-list]').prepend(filters);filters.addEventListener('click',event=>{const button=event.target.closest('[data-stock-status]');if(!button)return;stockState.stockStatus=button.dataset.stockStatus;stockState.skip=0;refresh();});
       root.addEventListener('click',event=>{const target=event.target.closest('[data-stock]');if(!target)return;const product=products.find(p=>p.id===target.dataset.stock);editor(root,`Ajustar estoque: ${product.name}`,`<p class="admin-span">Estoque atual: ${product.stock}. Use uma quantidade positiva para entrada ou negativa para saída.</p>${input('delta','Variação de unidades','','required type="number" min="-1000000" max="1000000" step="1"')}${input('reason','Motivo do ajuste','','required minlength="3" maxlength="300"')}${password()}`,async data=>{if(!Number.isInteger(Number(data.delta))||Number(data.delta)===0)throw new Error('Informe uma quantidade inteira diferente de zero.');await save(`/admin/stock/${encodeURIComponent(product.id)}`,'POST',{delta:Number(data.delta),reason:data.reason.trim(),currentPassword:data.currentPassword});});});return;
@@ -220,7 +251,7 @@ export async function montarGestao(root,section,refresh) {
         if(data.state.trim())settings.state=data.state.trim().toUpperCase();
         if(data.zipCode.trim())settings.zipCode=data.zipCode.replace(/\D/g,'');
         await save('/admin/settings','PATCH',{settings,currentPassword:data.currentPassword});
-      });organizarConfiguracoes(form);form.querySelector('[data-close-editor]').remove();return;
+      });organizarConfiguracoes(form);montarMapaConfiguracoes(form);form.querySelector('[data-close-editor]').remove();return;
     }
     throw new Error('Seção não encontrada. Selecione uma opção do menu.');
   } catch(error) {
@@ -239,7 +270,10 @@ function bindOrders(root,refresh) {
       const {order}=await api(`/admin/orders/${encodeURIComponent(target.dataset.order)}`);
       let area=root.querySelector('[data-editor]');
       if(!area){area=document.createElement('div');root.prepend(area);}
-      area.innerHTML=`<section class="painel admin-editor"><div class="painel__corpo"><h2>Pedido ${esc(order.orderNumber)}</h2><p>${esc(order.user?.name||'Cliente')} · ${dataEquipe(order.createdAt)}</p><p>Situação: ${esc(statusPedido(order.status))} · Pagamento: ${order.paymentStatus==='PAID'?'recebido':'pendente'}</p>${tabelaEquipe(['Produto / SKU','Quantidade','Preço unitário','Total'],order.items.map(i=>[`${esc(i.nameSnapshot)}<br>${esc(i.skuSnapshot)}`,esc(i.quantity),money(i.unitPriceCents),money(i.totalCents)]))}<p>Subtotal: ${money(order.subtotalCents)} · Desconto: ${money(order.discountCents)} · Frete: ${money(order.shippingCents)}</p><p><strong>Total: ${money(order.totalCents)}</strong></p><div class="admin-actions"><a class="btn" href="#atendimento">Atender com código do cliente</a>${order.status==='PENDING'?button('status-order',order.id,'Confirmar preparação'):order.status==='CONFIRMED'?button('status-order',order.id,'Marcar pronto para retirada'):''}<button class="btn btn--contorno" type="button" data-close-order>Fechar detalhes</button></div><div data-status-form></div></div></section>`;
+      area.innerHTML=`<section class="painel admin-editor"><div class="painel__corpo"><h2>Pedido ${esc(order.orderNumber)}</h2><p>${esc(order.user?.name||'Cliente')} · ${dataEquipe(order.createdAt)}</p><p>Situação: ${esc(statusPedido(order.status))} · Pagamento: ${order.paymentStatus==='PAID'?'recebido':'pendente'}</p>${tabelaEquipe(['Produto / SKU','Quantidade','Preço unitário','Total'],order.items.map(i=>[`${esc(i.nameSnapshot)}<br>${esc(i.skuSnapshot)}`,esc(i.quantity),money(i.unitPriceCents),money(i.totalCents)]))}<p>Subtotal: ${money(order.subtotalCents)} · Desconto: ${money(order.discountCents)} · Frete: ${money(order.shippingCents)}</p><p><strong>Total: ${money(order.totalCents)}</strong></p><div class="admin-actions"><a class="btn" href="#atendimento">Atender com código do cliente</a>${order.status==='PENDING'?button('status-order',order.id,'Confirmar preparação'):order.status==='CONFIRMED'?button('status-order',order.id,'Marcar pronto para retirada'):''}<button class="btn btn--contorno" type="button" data-close-order>Fechar detalhes</button></div><div data-status-form></div>${order.paymentStatus==='PAID' && order.pickedUpAt ? botoesComprovante : ''}</div></section>`;
+      for (const control of area.querySelectorAll('[data-comprovante]')) {
+        control.addEventListener('click',()=>imprimirComprovante(order,order));
+      }
       area.querySelector('[data-close-order]').addEventListener('click',()=>area.replaceChildren());
       area.querySelector('[data-status-order]')?.addEventListener('click',()=>{
         const slot=area.querySelector('[data-status-form]');slot.innerHTML='<div data-editor></div>';

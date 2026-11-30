@@ -318,7 +318,7 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
     app.post('/api/admin/stock/:id', limited, async (req) => {
         await admin(req);
         const data = z.object({
-            delta: z.number().int().min(-1000000).max(1000000).refine(n => n !== 0), reason: z.string().trim().min(3).max(300), currentPassword
+            delta: z.number().int().min(-1000000).max(1000000).refine(n => n !== 0), expectedStock: z.number().int().min(0).max(1000000).optional(), reason: z.string().trim().min(3).max(300), currentPassword
         }).strict().parse(req.body);
         const s = await sensitive(req, data.currentPassword);
         const product = await transaction(async (tx) => {
@@ -326,6 +326,8 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
             if (!rows[0])
                 throw new ApiError(404, 'NOT_FOUND', 'Produto não encontrado.');
             const before = rows[0].stock;
+            if (data.expectedStock !== undefined && before !== data.expectedStock)
+                throw new ApiError(409, 'STOCK_CHANGED', 'O saldo mudou. Recarregue o estoque antes de tentar novamente.');
             const after = before + data.delta;
             if (after < 0 || after > 1000000)
                 throw new ApiError(422, 'INVALID_STOCK', 'O ajuste produziria estoque inválido.');

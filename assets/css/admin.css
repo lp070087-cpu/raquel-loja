@@ -572,3 +572,32 @@
 .admin-person > span { display: inline-grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #edf2fa; color: #253e65; font-size: .72rem; }
 .admin-coupon-code { border: 1px dashed #d4a94e; border-radius: 8px; padding: 5px 8px; background: #fff9e3; }
 .admin-coupon-code svg { flex: none; }
+
+/* Densidade das listas da loja. */
+#conteudo-admin[data-section="pedidos"] .admin-orders-list tr,
+#conteudo-admin[data-section="retiradas"] .admin-orders-list tr { padding: 11px 13px; gap: 7px 13px; }
+#conteudo-admin[data-section="pedidos"] .admin-orders-list td::before,
+#conteudo-admin[data-section="retiradas"] .admin-orders-list td::before { margin-bottom: 1px; }
+#conteudo-admin[data-section="pedidos"] .admin-orders-list td:first-child,
+#conteudo-admin[data-section="retiradas"] .admin-orders-list td:first-child { padding-bottom: 5px; }
+#conteudo-admin[data-section="pedidos"] td[data-label="Ações"]::before,
+#conteudo-admin[data-section="retiradas"] td[data-label="Ações"]::before { display: none; }
+.admin-card-grid[data-card-kind="category"] { gap: 10px; grid-template-columns: repeat(auto-fit,minmax(min(100%,225px),1fr)); }
+.admin-card-grid[data-card-kind] .admin-item-card { padding: 10px 12px; }
+.admin-card-grid[data-card-kind] .admin-item-card__photo { height: 50px; margin-bottom: 5px; padding: 4px; }
+.admin-card-grid[data-card-kind] .admin-item-card__photo--empty { height: 28px; }
+.admin-card-grid[data-card-kind] .admin-item-card__top { margin-bottom: 5px; }
+.admin-card-grid[data-card-kind] h2 { margin: 4px 0; font-size: .9rem; }
+.admin-card-grid[data-card-kind] .admin-item-card__actions { margin-top: 4px; padding-top: 5px; }
+.admin-card-grid[data-card-kind] p { margin-bottom: 3px; }
+.admin-quick-value { display: inline-flex; flex-wrap: wrap; gap: 5px; align-items: center; min-height: 32px; padding: 2px 5px; border: 1px solid transparent; border-radius: 7px; background: transparent; font: inherit; font-variant-numeric: tabular-nums; color: inherit; cursor: pointer; }
+.admin-quick-value:hover, .admin-quick-value:focus-visible { background: #fff6d2; border-color: #e5ca75; }
+.admin-quick-value svg { color: #596c87; flex: none; }
+.admin-stock-list .tabela td { padding-block: 6px; }
+#conteudo-admin:is([data-section="clientes"],[data-section="funcionarios"],[data-section="cupons"]) .tabela td { padding-block: 8px; }
+#conteudo-admin[data-section="funcionarios"] .admin-counter-access { padding: 12px; }
+.admin-payment-card { padding: 11px 13px; }
+.admin-payment-card h3 { margin-top: 6px; }
+.admin-map-preview { margin-top: 12px; border: 1px solid var(--borda); border-radius: 12px; padding: 12px; }
+.admin-map-preview iframe { display: block; width: 100%; height: 245px; border: 0; border-radius: 9px; }
+.admin-map-preview .admin-actions { margin-bottom: 8px; }
