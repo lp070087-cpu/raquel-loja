@@ -72,6 +72,7 @@ export async function montarPedido() {
       </div>
       <span class="selo ${corStatus(pedido.status)}">${esc(nomeStatus(pedido.status))}</span>
       <h1 class="mt-2">${pedido.status === 'cancelado' ? 'Pedido cancelado' : pedido.retiradoEm ? 'Pedido retirado!' : retirada ? 'Pedido reservado!' : 'Pedido realizado!'}</h1>
+      <p class="forte">Pedido ${esc(pedido.id)}</p>
       <p class="texto-2">
         ${
           retirada
@@ -97,7 +98,6 @@ export async function montarPedido() {
       </div>
     </div>
 
-    ${localRetirada()}
     <div class="mensagem mensagem--alerta mb-3">
       ${icone('info', 18)}
       <span>${pedido.pago ? 'Pagamento confirmado. Apresente o código para retirar seu pedido.' : 'Código protegido pelo servidor. A retirada exige pagamento confirmado pela loja.'}</span>
@@ -118,6 +118,8 @@ export async function montarPedido() {
       <span>Consulte a loja para confirmar a entrega. Nenhum pagamento online é processado.</span>
     </div>`
     }
+
+    ${retirada && pedido.status !== 'cancelado' ? localRetirada() : ''}
 
     <div class="detalhe-pedido">
       <div class="painel-dados">
@@ -148,21 +150,8 @@ export async function montarPedido() {
       </div>
     </div>
 
-    ${
-      retirada
-        ? `
-    <div class="painel-dados mt-3">
-      <h3>${icone('loja', 20)} Onde retirar</h3>
-      <div class="painel-dados__linha"><span class="rot">Loja</span><span class="val">${esc(LOJA.nome)}</span></div>
-      <div class="painel-dados__linha"><span class="rot">Endereço</span><span class="val">${esc(LOJA.endereco.rua)} — ${esc(LOJA.endereco.bairro)}</span></div>
-      <div class="painel-dados__linha"><span class="rot">Cidade</span><span class="val">${esc(LOJA.endereco.cidade)}/${esc(LOJA.endereco.estado)}</span></div>
-      <div class="painel-dados__linha"><span class="rot">Horário</span><span class="val">${esc(LOJA.horario[0].dia)}: ${esc(LOJA.horario[0].hora)}</span></div>
-    </div>`
-        : ''
-    }
-
     <div class="hero__ctas mt-4" style="justify-content:center">
-      <a class="btn btn--grande" href="conta.html">${icone('lista', 20)} Ver meus pedidos</a>
+      <a class="btn btn--grande" href="conta.html?secao=pedidos">${icone('lista', 20)} Ver meus pedidos</a>
       <a class="btn btn--grande btn--contorno" href="catalogo.html">Continuar comprando</a>
       <a class="btn btn--grande btn--contorno" target="_blank" rel="noopener"
          href="https://wa.me/${LOJA.whatsapp}?text=${encodeURIComponent(`Olá! Fiz o pedido ${pedido.id}${retirada ? ' (retirada na loja)' : ''} e queria confirmar.`)}">
