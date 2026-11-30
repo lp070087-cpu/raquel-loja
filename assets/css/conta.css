@@ -54,7 +54,7 @@ body[data-pagina="conta"] .pagina-topo h1 { margin-bottom: 6px; letter-spacing: 
 .conta-nav button { border-radius: 10px; }
 .conta-panel > h2 { font-size: clamp(1.35rem,3vw,1.75rem); margin-bottom: 17px; letter-spacing: -.035em; }
 .conta-welcome { background: radial-gradient(ellipse at top right,#294363,#101a2c 76%); color: white; border-color: transparent; }
-.conta-welcome h3 { font-size: clamp(1.4rem,4vw,2rem); line-height: 1.2; letter-spacing: -.035em; }
+.conta-welcome h3 { color: white; font-size: clamp(1.4rem,4vw,2rem); line-height: 1.2; letter-spacing: -.035em; }
 .conta-welcome p { color: #dbe5f4; }
 .conta-welcome .btn--contorno { color: white; border-color: #ffffff65; background: transparent; }
 .conta-welcome .btn--contorno:hover { color: #0c1425; background: #fff3bc; border-color: #fff3bc; }
