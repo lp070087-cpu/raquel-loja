@@ -18,7 +18,7 @@
 </head>
 <body data-pagina="conta" data-raiz=".">
 
-<div id="topo"></div>
+<header class="conta-shell"><div class="container"><strong>RM Motos</strong><a class="btn btn--pequeno btn--contorno" href="index.html">Voltar para a loja</a></div></header>
 
 <main id="conteudo">
   <section class="pagina-topo">
@@ -38,13 +38,13 @@
   </section>
 </main>
 
-<div id="rodape"></div>
+
 
 <script type="module">
-  import { montarShell } from './assets/js/shell.js';
+  import { carregarLoja } from './assets/js/loja-api.js';
   import { montarConta } from './assets/js/pagina-conta.js';
 
-  await montarShell({ pagina: 'conta', raiz: '.' });
+  await carregarLoja();
   montarConta();
 </script>
 
