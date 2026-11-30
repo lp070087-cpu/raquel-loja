@@ -35,7 +35,7 @@ export function htmlHero() {
      produto se faltar, para o palco nunca ficar com 1 item — com 1 item não
      existe troca, e a troca é o ponto desta seção. */
   const porImagem = new Map();
-  PRODUTOS.forEach((p) => { if (produtosDoBanner.has(p.id) && IMAGENS_BANNER.indexOf(p.foto) !== -1) porImagem.set(p.foto, p); });
+  PRODUTOS.forEach((p) => { if (Number(p.estoque) > 0 && produtosDoBanner.has(p.id) && IMAGENS_BANNER.indexOf(p.foto) !== -1) porImagem.set(p.foto, p); });
 
   let escolhidos = IMAGENS_BANNER.map((f) => porImagem.get(f)).filter(Boolean);
   if (escolhidos.length < 4) {
@@ -55,7 +55,7 @@ export function htmlHero() {
             aria-current="${i === 0 ? 'true' : 'false'}"
             aria-label="Ver ${esc(p.nome)}"></button>`).join('');
 
-  const primeiro = escolhidos[0] || PRODUTOS[0];
+  const primeiro = escolhidos[0];
 
   return `
 <section class="hero" aria-labelledby="titulo-hero">
@@ -97,7 +97,7 @@ export function htmlHero() {
         </ul>
       </div>
 
-      <div class="palco palco--hero hero__entra hero__entra--3" id="palco-hero" aria-label="Produtos em destaque">
+      ${primeiro ? `<div class="palco palco--hero hero__entra hero__entra--3" id="palco-hero" aria-label="Produtos em destaque">
 
         <!-- ÁREA 1: o círculo. Só imagem — nenhum texto aqui dentro, para a
              foto nunca cobrir o nome ou o preço. -->
@@ -128,7 +128,7 @@ export function htmlHero() {
 
           <div class="palco__pontos" role="tablist" aria-label="Escolher produto em destaque">${pontos}</div>
         </div>
-      </div>
+      </div>` : ''}
 
     </div>
   </div>

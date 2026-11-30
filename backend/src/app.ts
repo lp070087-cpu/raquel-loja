@@ -390,12 +390,12 @@ export async function buildApp(db: PrismaClient, config: Config) {
         });
     }
     app.get('/api/products', async () => ({ products: (await db.product.findMany({
-            where: { active: true }, include: productInclude, orderBy: { name: 'asc' }
+            where: { active: true, stock: { gt: 0 } }, include: productInclude, orderBy: { name: 'asc' }
         })).map(publicProduct) }));
     app.get('/api/products/:id', async (req) => {
         const product = await db.product.findFirst({
             where: {
-                id: (req.params as any).id, active: true
+                id: (req.params as any).id, active: true, stock: { gt: 0 }
             }, include: productInclude
         });
         if (!product)

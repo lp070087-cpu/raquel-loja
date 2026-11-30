@@ -17,7 +17,7 @@ export function carregarCatalogo() {
     try {
       const resposta = await api('/products');
       if (!Array.isArray(resposta.products)) throw new Error('Catálogo indisponível.');
-      const produtos = resposta.products.filter((p) => p.active !== false).map((p) => {
+      const produtos = resposta.products.filter((p) => p.active !== false && Number(p.stock) > 0).map((p) => {
         const original = PRODUTOS.find((item) => item.id === p.id) || {};
         return { ...original, ...p, nome: p.nome || p.name,
           preco: p.priceCents / 100, estoque: p.stock,
@@ -36,13 +36,12 @@ export function carregarCatalogo() {
       document.documentElement.dataset.catalogo = 'servidor';
       return true;
     } catch {
-      // A vitrine de apresentação continua disponível; o checkout não usa
-      // estes preços como fonte oficial e nunca cria pedidos sem servidor.
-      document.documentElement.dataset.catalogo = 'demonstrativo';
+      PRODUTOS.splice(0, PRODUTOS.length);
+      document.documentElement.dataset.catalogo = 'indisponivel';
       const aviso = document.createElement('div');
       aviso.className = 'container mensagem mensagem--alerta';
       aviso.setAttribute('role', 'status');
-      aviso.textContent = 'Catálogo de apresentação: não foi possível consultar preços e estoque no servidor. Tente novamente antes de comprar.';
+      aviso.textContent = 'Não foi possível confirmar a disponibilidade. Atualize a página para consultar o estoque.';
       document.querySelector('main')?.prepend(aviso);
       return false;
     } finally {
