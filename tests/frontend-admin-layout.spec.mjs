@@ -71,6 +71,16 @@ test('gestão limpa, menu prioritário e vitrine mobile em duas colunas', async 
     expect(columns).toBe(width<=620?1:width>=1100?3:2);
   }
   await page.evaluate(()=>scrollTo(0,0));
+  const productHeights=await page.locator('.admin-item-card').first().evaluate(card=>{
+    const sheet=document.querySelector('link[href$="admin-listas.css"]').sheet;
+    const compact=card.getBoundingClientRect().height;
+    sheet.disabled=true;
+    const original=card.getBoundingClientRect().height;
+    sheet.disabled=false;
+    return {compact,original};
+  });
+  expect(productHeights.compact).toBeLessThan(productHeights.original-25);
+  console.log(`Produto desktop: ${Math.round(productHeights.original)} → ${Math.round(productHeights.compact)} px`);
   await page.screenshot({path:'evidence/admin-layout/products-1440.png'});
   await page.locator('[data-secao="categorias"]').click();
   await expect(page.locator('.admin-item-card')).toHaveCount(4);
@@ -82,6 +92,17 @@ test('gestão limpa, menu prioritário e vitrine mobile em duas colunas', async 
   await page.screenshot({path:'evidence/admin-layout/categories-1440.png'});
   await page.locator('[data-secao="pedidos"]').click();
   await expect(page.getByRole('cell',{name:'Pedido RAQ-123',exact:true})).toBeVisible();
+  const originalHeight = await page.locator('.admin-orders-list tbody tr').first().evaluate(card=>{
+    const sheet=document.querySelector('link[href$="admin-listas.css"]').sheet;
+    sheet.disabled=true;
+    const height=card.getBoundingClientRect().height;
+    sheet.disabled=false;
+    return height;
+  });
+  const compactHeight = (await page.locator('.admin-orders-list tbody tr').first().boundingBox()).height;
+  expect(compactHeight).toBeLessThan(originalHeight * .65);
+  console.log(`Pedido desktop: ${Math.round(originalHeight)} → ${Math.round(compactHeight)} px`);
+
   await page.setViewportSize({width:390,height:900});
   await expect(page.getByRole('button',{name:'Ver detalhes'})).toBeVisible();
   await expect(page.getByRole('searchbox')).toBeVisible();

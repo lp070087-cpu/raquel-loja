@@ -1,0 +1,94 @@
+/* Listas compactas do painel da proprietária. */
+:is([data-section="pedidos"],[data-section="retiradas"]) .admin-orders-list tbody {
+  grid-template-columns: 1fr;
+  gap: 7px;
+}
+
+@media (min-width: 1050px) {
+  :is([data-section="pedidos"],[data-section="retiradas"]) .admin-orders-list tr {
+    grid-template-columns: minmax(0,1.8fr) minmax(0,1fr) minmax(0,1.25fr) minmax(0,.7fr) minmax(0,1.1fr) auto auto;
+    align-items: center;
+  }
+  :is([data-section="pedidos"],[data-section="retiradas"]) .admin-orders-list tr td { grid-column: auto; }
+}
+
+:is([data-section="pedidos"],[data-section="retiradas"]) .admin-orders-list tr td:first-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.admin-card-grid[data-card-kind] .admin-item-card {
+  display: grid;
+  align-content: start;
+  grid-template-columns: 40px minmax(0,1fr);
+  column-gap: 8px;
+  row-gap: 2px;
+  padding: 8px 10px;
+}
+
+.admin-card-grid[data-card-kind] .admin-item-card__top {
+  grid-column: 1/-1;
+  margin: 0 0 2px;
+}
+
+.admin-card-grid[data-card-kind] .admin-item-card__photo {
+  grid-column: 1;
+  grid-row: 2 / span 3;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 2px;
+  border-radius: 7px;
+}
+
+.admin-card-grid[data-card-kind] .admin-item-card__photo--empty {
+  text-align: center;
+  font-size: .58rem;
+  line-height: 1.1;
+}
+
+.admin-card-grid[data-card-kind] .admin-item-card h2,
+.admin-card-grid[data-card-kind] .admin-item-card > p {
+  grid-column: 2;
+  margin: 0;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.admin-card-grid[data-card-kind] :is(.admin-item-card__values,.admin-item-card__actions) {
+  grid-column: 1/-1;
+  margin: 0;
+  padding-block: 3px 0;
+}
+
+.admin-card-grid[data-card-kind] .admin-item-card__values { gap: 5px; }
+.admin-card-grid[data-card-kind] .admin-item-card__values dt { margin: 0; line-height: 1.2; }
+.admin-card-grid[data-card-kind] .admin-item-card__actions .btn { min-height: 30px; padding: 5px 9px; }
+.admin-card-grid[data-card-kind] .admin-category-icon { width: 24px; height: 24px; }
+
+.admin-stock-list .admin-stock-photo,
+.admin-stock-list .admin-category-icon { width: 27px; height: 27px; }
+.admin-stock-list .tabela td { padding-block: 4px; }
+.admin-stock-list td[data-label="Ação"] .btn { min-height: 30px; padding: 4px 7px; }
+.admin-stock-overview .cartao-metrica { gap: 3px; padding: 8px 12px; }
+.admin-stock-overview .cartao-metrica__icone { width: 27px; height: 27px; }
+
+@media (min-width: 700px) {
+  .admin__principal:has(#conteudo-admin:is([data-section="pedidos"],[data-section="retiradas"],[data-section="produtos"],[data-section="categorias"],[data-section="estoque"],[data-section="clientes"],[data-section="funcionarios"],[data-section="cupons"])) .admin__topo {
+    padding-block: 10px;
+    margin-bottom: 10px;
+  }
+}
+
+:is([data-section="pedidos"],[data-section="retiradas"],[data-section="produtos"],[data-section="estoque"],[data-section="clientes"],[data-section="funcionarios"],[data-section="cupons"]) .admin-list-controls {
+  margin-block: 8px;
+  padding: 8px 10px;
+}
+
+.admin-list-controls .entrada { min-height: 38px; padding-block: 5px; }
+
+@media (max-width: 620px) {
+  .admin-card-grid[data-card-kind] .admin-item-card__actions .btn,
+  .admin-stock-list td[data-label="Ação"] .btn,
+  .admin-quick-value { min-height: 38px; }
+}
