@@ -249,6 +249,7 @@ export function montarCatalogo() {
 
   function redesenhar() {
     escreverURL(e);
+    const indisponivel = document.documentElement.dataset.catalogo === 'indisponivel';
     const lista = aplicar(e, moto);
 
     desenharTitulo(e, e.comMoto ? moto : null, lista.length);
@@ -256,12 +257,20 @@ export function montarCatalogo() {
     desenharChips(e);
 
     const contagem = document.getElementById('contagem');
-    if (contagem) {
+    if (contagem && indisponivel) contagem.textContent = 'Disponibilidade não confirmada';
+    if (contagem && !indisponivel) {
       contagem.innerHTML = `<strong>${lista.length}</strong> ${lista.length === 1 ? 'produto' : 'produtos'}${lista.length !== PRODUTOS.length ? ` de ${PRODUTOS.length}` : ''}`;
     }
 
     const alvo = document.getElementById('resultados');
-    if (!lista.length) {
+    if (indisponivel) {
+      const subtitle = document.getElementById('subtitulo-pagina');
+      if (subtitle) subtitle.textContent = 'Tente novamente em instantes.';
+      alvo.innerHTML = '<div class="mensagem mensagem--alerta" role="status">O catálogo está temporariamente indisponível.</div><button type="button" class="btn" data-retry-catalogo>Tentar novamente</button>';
+      alvo.querySelector('[data-retry-catalogo]').addEventListener('click',()=>location.reload());
+    } else if (!PRODUTOS.length) {
+      alvo.innerHTML = '<p class="mensagem" role="status">O catálogo está sem produtos disponíveis no momento.</p>';
+    } else if (!lista.length) {
       alvo.innerHTML = estadoVazio({
         icone: 'buscar',
         titulo: 'Nenhum produto com esses filtros',
