@@ -473,3 +473,102 @@
   .admin-stock-list td[data-label="Produto"] { display: block; }
   .admin-stock-list td[data-label="Produto"]::before { display: none; }
 }
+
+/* Painel RM Motos */
+.admin { background: #f5f7fb; }
+.admin__lateral { background: #101a2c; }
+.admin__marca { padding-block: 8px 18px; border-bottom: 1px solid #ffffff21; }
+.admin__menu-item { min-height: 43px; border-radius: 11px; }
+.admin__principal { padding-inline: clamp(16px, 3vw, 44px); }
+.admin__topo {
+  padding: clamp(18px, 3vw, 30px);
+  border: 1px solid #e0e6ef;
+  border-radius: 20px;
+  background: linear-gradient(120deg, #fff 64%, #fff9db);
+}
+.admin__topo h1 { font-size: clamp(1.6rem, 3vw, 2.3rem); letter-spacing: -.045em; }
+.admin__topo p { margin-bottom: 0; max-width: 60ch; }
+.admin-actions:empty { display: none; }
+.admin-section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 24px 0 14px; }
+.admin-section-heading h2 { margin: 0; font-size: 1.15rem; }
+.admin-metrics .cartao-metrica {
+  display: grid;
+  gap: 9px;
+  padding: clamp(12px, 1.9vw, 20px);
+  border-radius: 18px;
+  border-color: #e0e6ef;
+  box-shadow: 0 5px 16px #10223e08;
+}
+.cartao-metrica__icone { background: #eef2f9; color: #20365a; }
+.cartao-metrica--attention .cartao-metrica__icone { background: #fff0bf; color: #704506; }
+.cartao-metrica--income .cartao-metrica__icone { background: #def6e9; color: #146442; }
+.admin-metric-link { color: #31466a; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; }
+.admin-metric-link:hover, .admin-metric-link:focus-visible { background: #eef2f9; }
+.admin-metrics .cartao-metrica__valor { font-size: clamp(1.18rem, 2.5vw, 1.85rem); letter-spacing: -.04em; overflow-wrap: anywhere; }
+#conteudo-admin[data-section="dashboard"] .admin-metrics { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.admin-orders-list tr, .admin-item-card, .admin-summary-panel, .admin-editor, .atendimento-real {
+  border: 1px solid #e0e6ef;
+  border-radius: 17px;
+  box-shadow: 0 5px 18px #10223e08;
+}
+.admin-item-card__photo { background: #f6f8fc; }
+.admin-order-id { display: flex; align-items: center; gap: 9px; color: #182b4c; }
+.admin-order-id svg { flex: none; }
+.admin-order-status {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 4px 9px;
+  background: #eef2f9;
+  color: #263c5f;
+  font-size: .75rem;
+  font-weight: 600;
+}
+.admin-order-status[data-status="PENDING"] { background: #ffefc2; color: #75470d; }
+.admin-order-status[data-status="PAID"], .admin-order-status[data-status="COMPLETED"] { background: #e3f7eb; color: #146442; }
+.admin-order-status[data-status="CANCELLED"] { background: #fce8ea; color: #a12b38; }
+.admin-list-controls { background: #fff; border: 1px solid #e0e6ef; border-radius: 16px; padding: 14px; }
+.admin-category-filters { flex-wrap: wrap; overflow: visible; }
+.admin-category-filters .btn { white-space: normal; max-width: 100%; }
+#conteudo-admin[data-section="clientes"] .tabela td:first-child,
+#conteudo-admin[data-section="funcionarios"] .tabela td:first-child,
+#conteudo-admin[data-section="cupons"] .tabela td:first-child { font-weight: 700; color: #182b4c; }
+.admin-payments-overview {
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  gap: 16px;
+}
+.admin-payment-total, .admin-payment-movement { min-width: 0; border-radius: 20px; padding: clamp(16px, 2.7vw, 28px); }
+.admin-payment-total { color: #fff; background: radial-gradient(ellipse at top right,#294363,#101a2c 72%); }
+.admin-payment-total__icon { display: inline-grid; place-items: center; padding: 10px; border-radius: 13px; background: #ffd400; color: #0c1425; }
+.admin-payment-total h2 { font-size: .93rem; margin: 15px 0 4px; color: #e0e8f5; }
+.admin-payment-total > strong { display: block; font-size: clamp(1.6rem, 3.4vw, 2.7rem); line-height: 1.2; letter-spacing: -.045em; overflow-wrap: anywhere; }
+.admin-payment-total p { color: #d3deef; font-size: .87rem; }
+.admin-payment-methods { margin-top: 15px; }
+.admin-payment-method { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 7px; padding: 9px 0; border-top: 1px solid #ffffff25; font-size: .82rem; }
+.admin-payment-method > span, .admin-payment-card__method { display: inline-flex; align-items: center; gap: 7px; }
+.admin-payment-movement { background: white; border: 1px solid #e0e6ef; }
+.admin-payment-movement h2 { font-size: 1.12rem; margin: 0 0 4px; }
+.admin-payment-movement p { font-size: .82rem; }
+.admin-payment-movement ol { display: grid; gap: 12px; max-height: 265px; overflow-y: auto; list-style: none; margin: 14px 0 0; padding: 0 4px 0 0; }
+.admin-payment-day { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px 10px; font-size: .8rem; }
+.admin-payment-track { grid-column: 1/-1; height: 7px; background: #eaf0f7; border-radius: 10px; overflow: hidden; }
+.admin-payment-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#ffd400,#d9a900); transform-origin: left; animation: rm-payment-bar .48s ease-out both; }
+.admin-payment-card { border-radius: 17px; border-color: #e0e6ef; box-shadow: 0 5px 18px #10223e08; }
+.admin-payment-card h3 { margin: 15px 0 5px; font-size: 1.4rem; }
+.admin-payment-card .admin-item-card__top { flex-wrap: wrap; }
+@keyframes rm-payment-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (max-width: 780px) {
+  .admin-payments-overview { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 620px) {
+  #conteudo-admin[data-section="dashboard"] .admin-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-payment-track i { animation: none; }
+  .admin-metrics .cartao-metrica { transition: none; }
+  .admin-metrics .cartao-metrica:hover { transform: none; }
+}
+.admin-person, .admin-coupon-code { display: inline-flex; align-items: center; gap: 8px; text-align: start; overflow-wrap: anywhere; }
+.admin-person > span { display: inline-grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #edf2fa; color: #253e65; font-size: .72rem; }
+.admin-coupon-code { border: 1px dashed #d4a94e; border-radius: 8px; padding: 5px 8px; background: #fff9e3; }
+.admin-coupon-code svg { flex: none; }

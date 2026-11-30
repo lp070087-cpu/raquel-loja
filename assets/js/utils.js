@@ -234,6 +234,7 @@ const TRACOS = {
   estrela: '<path d="m12 4 2.5 5.1 5.5.8-4 3.9 1 5.5-5-2.7-5 2.7 1-5.5-4-3.9 5.5-.8z"/>',
   sacola: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
   caixa: '<path d="M3.5 7.5 12 3.5l8.5 4-8.5 4z"/><path d="M3.5 7.5V16l8.5 4 8.5-4V7.5"/><path d="M12 11.5V20"/>',
+  carteira: '<path d="M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14v9H6a3 3 0 0 1-3-3V7"/><path d="M20 13h-5a2 2 0 0 0 0 4h5M16 15h.01"/>',
   dinheiro: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>',
   grafico: '<path d="M4 19V5M4 19h16"/><path d="M8 16v-5M12.5 16V8M17 16v-3"/>',
   usuarios: '<circle cx="9" cy="9" r="3.4"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 6.5a3.4 3.4 0 0 1 0 6.6M17.5 20a6 6 0 0 0-2-4.5"/>',

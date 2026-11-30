@@ -15,6 +15,8 @@ const select = (name,title,options,value) => `<label>${title}<select class="entr
 const password = () => input('currentPassword','Sua senha atual','','type="password" autocomplete="current-password" required maxlength="128"');
 const numeric = value => Number.isFinite(Number(value)) ? Number(value) : 0;
 const cents = value => Math.round(numeric(value)*100);
+const personCell = name => `<span class="admin-person"><span aria-hidden="true">${esc(String(name||'').trim().split(/\s+/).slice(0,2).map(part=>part.charAt(0).toUpperCase()).join(''))}</span><strong>${esc(name)}</strong></span>`;
+
 const categoryIcons = new Map([
   ['oleos', 'gota'], ['filtros', 'filtro'], ['freios', 'disco'],
   ['transmissao', 'corrente'], ['pneus', 'pneu'], ['capacetes', 'capacete'],
@@ -45,7 +47,12 @@ function mount(root,html,actions='') {
   root.innerHTML=`<div data-feedback role="status" aria-live="polite"></div><div class="admin-actions">${actions}</div><div data-editor></div><div data-list>${html}</div>`;
 }
 function metrics(items) {
-  return `<div class="admin-metrics">${items.map(([title,value])=>`<article class="cartao-metrica"><span class="cartao-metrica__rotulo">${esc(title)}</span><strong class="cartao-metrica__valor">${esc(value)}</strong></article>`).join('')}</div>`;
+  return `<div class="admin-metrics">${items.map(([title,value,icon='grafico',link,tone='neutral'])=>`
+    <article class="cartao-metrica cartao-metrica--${tone}">
+      <div class="cartao-metrica__topo"><span class="cartao-metrica__icone">${icone(icon,20)}</span>${link?`<a class="admin-metric-link" href="#${link}" aria-label="Abrir ${esc(title)}">${icone('seta',18)}</a>`:''}</div>
+      <span class="cartao-metrica__rotulo">${esc(title)}</span>
+      <strong class="cartao-metrica__valor">${esc(value)}</strong>
+    </article>`).join('')}</div>`;
 }
 function feedback(root,message,error=false) {
   const target=root.querySelector('[data-feedback]');
@@ -108,7 +115,15 @@ export async function montarGestao(root,section,refresh) {
     if(section==='atendimento') { await montarAtendimento(root); return; }
     if(section==='dashboard') {
       const {metrics:m,recentOrders}=await api('/admin/dashboard');
-      mount(root,`${metrics([['Pedidos',m.orders],['Aguardando atendimento',m.pendingOrders],['Clientes',m.customers],['Produtos',m.products],['Estoque baixo',m.lowStock],['Recebimentos confirmados',money(m.paidCents)]])}<h2>Últimos pedidos</h2>${tabelaPedidos(recentOrders,true)}`);
+      const indicators=[
+        ['Pedidos',m.orders,'sacola','pedidos'],
+        ['Aguardando atendimento',m.pendingOrders,'relogio','atendimento','attention'],
+        ['Clientes',m.customers,'usuarios','clientes'],
+        ['Produtos',m.products,'caixa','produtos'],
+        ['Estoque baixo',m.lowStock,'grafico','estoque','attention'],
+        ['Recebimentos confirmados',money(m.paidCents),'carteira','pagamentos','income'],
+      ];
+      mount(root,`${metrics(indicators)}<div class="admin-section-heading"><h2>Últimos pedidos</h2><a class="btn btn--pequeno btn--contorno" href="#pedidos">Ver todos os pedidos ${icone('seta',16)}</a></div>${tabelaPedidos(recentOrders,true)}`);
       bindOrders(root,refresh); return;
     }
     if(section==='produtos') {
@@ -159,20 +174,20 @@ export async function montarGestao(root,section,refresh) {
     }
     if(section==='clientes') {
       const data=await api(caminhoLista('/admin/customers','admin-customers')),{customers}=data;
-      mount(root,tabelaEquipe(['Nome','E-mail','Telefone','Cadastro','Ação'],customers.map(c=>[esc(c.name),esc(c.email),esc(c.phone||'—'),dataEquipe(c.createdAt),button('customer',c.id,'Ver pedidos')])));
+      mount(root,tabelaEquipe(['Nome','E-mail','Telefone','Cadastro','Ação'],customers.map(c=>[personCell(c.name),esc(c.email),esc(c.phone||'—'),dataEquipe(c.createdAt),button('customer',c.id,'Ver pedidos')])));
       controlesLista(root,'admin-customers',customers,data,refresh,{search:'Buscar por nome ou e-mail'});
       root.addEventListener('click',async event=>{const target=event.target.closest('[data-customer]');if(!target)return;target.disabled=true;try{const {customer,orders}=await api(`/admin/customers/${encodeURIComponent(target.dataset.customer)}`);const box=root.querySelector('[data-editor]');box.innerHTML=`<section class="painel admin-editor"><div class="painel__corpo"><h2>${esc(customer.name)}</h2><p>${esc(customer.email)} · ${esc(customer.phone||'')}</p><h3>Pedidos do cliente</h3>${tabelaPedidos(orders,true)}</div></section>`;bindOrders(box,refresh);}catch(error){feedback(root,error.message,true);}finally{target.disabled=false;}});return;
     }
     if(section==='funcionarios') {
       const data=await api(caminhoLista('/admin/employees','admin-employees')),{employees}=data;
-      mount(root,`<p class="texto-2">Cada funcionário deve primeiro <a href="../conta.html" target="_blank" rel="noopener">criar sua própria conta na loja</a>. Depois, libere o acesso pelo e-mail cadastrado. A senha individual nunca é definida aqui.</p>${tabelaEquipe(['Nome','E-mail','Perfil','Ação'],employees.map(e=>[esc(e.name),esc(e.email),e.role==='ADMIN'?'Administração':'Funcionário',e.role==='STAFF'?button('revoke-employee',e.id,'Remover acesso da equipe'):'Conta administrativa protegida']))}`,button('grant-employee','','Liberar funcionário'));
+      mount(root,`<p class="texto-2">Cada funcionário deve primeiro <a href="../conta.html" target="_blank" rel="noopener">criar sua própria conta na loja</a>. Depois, libere o acesso pelo e-mail cadastrado. A senha individual nunca é definida aqui.</p>${tabelaEquipe(['Nome','E-mail','Perfil','Ação'],employees.map(e=>[personCell(e.name),esc(e.email),e.role==='ADMIN'?'Administração':'Funcionário',e.role==='STAFF'?button('revoke-employee',e.id,'Remover acesso da equipe'):'Conta administrativa protegida']))}`,button('grant-employee','','Liberar funcionário'));
       root.querySelector('[data-grant-employee]').addEventListener('click',()=>editor(root,'Liberar acesso de funcionário',input('email','E-mail da conta já cadastrada','','required type="email" maxlength="254"')+password(),async data=>{const {user}=await api(`/admin/employees/find?email=${encodeURIComponent(data.email.trim())}`);await save(`/admin/employees/${encodeURIComponent(user.id)}`,'PATCH',{role:'STAFF',currentPassword:data.currentPassword});},'Autorizar funcionário'));
       controlesLista(root,'admin-employees',employees,data,refresh,{search:'Buscar funcionário por nome ou e-mail'});
       root.addEventListener('click',event=>{const target=event.target.closest('[data-revoke-employee]');if(target)confirmChange(root,'Remover o acesso de funcionário? As sessões da equipe serão invalidadas pelo servidor.',data=>save(`/admin/employees/${encodeURIComponent(target.dataset.revokeEmployee)}`,'PATCH',{role:'CUSTOMER',currentPassword:data.currentPassword}));});await montarAcessosBalcao(root,employees);return;
     }
     if(section==='cupons') {
       const data=await api(caminhoLista('/admin/coupons','admin-coupons')),{coupons}=data;
-      mount(root,tabelaEquipe(['Código','Desconto','Mínimo','Limite','Validade','Situação','Ações'],coupons.map(c=>[esc(c.code),c.type==='PERCENT'?`${esc(c.value)}%`:money(c.value),money(c.minimumCents),esc(c.usageLimit??'Sem limite'),c.expiresAt?dataEquipe(c.expiresAt):'Sem expiração',c.active?'Ativo':'Inativo',`${button('edit-coupon',c.id,'Editar')} ${c.active?button('disable-coupon',c.id,'Desativar'):''}`])),button('new-coupon','','Novo cupom'));
+      mount(root,tabelaEquipe(['Código','Desconto','Mínimo','Limite','Validade','Situação','Ações'],coupons.map(c=>[`<span class="admin-coupon-code">${icone('etiqueta',16)} ${esc(c.code)}</span>`,c.type==='PERCENT'?`${esc(c.value)}%`:money(c.value),money(c.minimumCents),esc(c.usageLimit??'Sem limite'),c.expiresAt?dataEquipe(c.expiresAt):'Sem expiração',c.active?'Ativo':'Inativo',`${button('edit-coupon',c.id,'Editar')} ${c.active?button('disable-coupon',c.id,'Desativar'):''}`])),button('new-coupon','','Novo cupom'));
       const dateValue=value=>value?new Date(new Date(value).getTime()-new Date(value).getTimezoneOffset()*60000).toISOString().slice(0,16):'';
       const editCoupon=c=>{
         const form=editor(root,c.id?'Editar cupom':'Novo cupom',input('code','Código',c.code,'required maxlength="40" pattern="(?:[A-Za-z0-9_]|-)+"')+select('type','Tipo',[['PERCENT','Percentual (%)'],['FIXED','Valor fixo (R$)']],c.type||'PERCENT')+input('value','Desconto',c.value===undefined?'':c.type==='FIXED'?(c.value/100).toFixed(2):c.value,'required type="number" min="0.01" step="0.01"')+input('minimum','Compra mínima (R$)',(numeric(c.minimumCents)/100).toFixed(2),'required type="number" min="0" step="0.01"')+input('usageLimit','Limite total de usos (opcional)',c.usageLimit,'type="number" min="1" step="1"')+input('startsAt','Início (opcional)',dateValue(c.startsAt),'type="datetime-local"')+input('expiresAt','Expiração (opcional)',dateValue(c.expiresAt),'type="datetime-local"')+check('active','Cupom ativo',c.active!==false)+password(),async(data,form)=>{
@@ -190,7 +205,7 @@ export async function montarGestao(root,section,refresh) {
     }
     if(section==='pagamentos') {
       const data=await api(caminhoLista('/admin/payments','admin-payments')),{payments}=data;
-      mount(root,`<p class="admin-section-note">Pagamentos presenciais confirmados. Esta tela não executa estornos nem cobranças online.</p>${cardsPagamentos(payments)}`);controlesLista(root,'admin-payments',payments,data,refresh);return;
+      mount(root,`${cardsPagamentos(payments)}`);controlesLista(root,'admin-payments',payments,data,refresh);return;
     }
     if(section==='relatorios') {
       const {summary,statuses,payments,topProducts,notice}=await api('/admin/reports');

@@ -131,7 +131,15 @@ test('acabamento de relatórios pagamentos e configurações com usuário no rod
   await page.locator(`[data-secao="${section}"]`).click();
   await expect(page.locator('.admin-loading')).toHaveCount(0);
   if(section==='relatorios')await expect(page.locator('.admin-summary-panel')).toHaveCount(3);
-  if(section==='pagamentos')await expect(page.locator('.admin-payment-card')).toHaveCount(1);
+  if(section==='pagamentos'){
+    await expect(page.locator('.admin-payment-card')).toHaveCount(1);
+    await expect(page.getByRole('heading',{name:'Movimentação por dia'})).toBeVisible();
+    await expect(page.locator('.admin-payment-total > strong')).toHaveText(/80,00/);
+    await expect(page.locator('.admin-payment-method')).toContainText('Pix presencial');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await expect(page.locator('.admin-payment-track i')).toHaveCSS('animation-name','none');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+  }
   if(section==='configuracoes'){await expect(page.locator('.admin-settings-group')).toHaveCount(3);await expect(page.getByLabel('Nome da loja',{exact:true})).toHaveValue('Loja de teste');}
   for(const width of [320,375,390,430,768,1024,1440]){await page.setViewportSize({width,height:950});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
   await page.screenshot({path:`evidence/admin-layout/${section}-compact-1440.png`,fullPage:true});

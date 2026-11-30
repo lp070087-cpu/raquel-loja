@@ -63,6 +63,7 @@ export async function montarPainel(role) {
     document.getElementById('subtitulo-secao').textContent = subtitles[section[0]] || 'Consulte e gerencie os registros autorizados para sua conta.';
     const slot = document.createElement('div');
     slot.innerHTML = carregamentoPainel(`Carregando ${section[1].toLowerCase()}`);
+    content.dataset.section = section[0];
     content.replaceChildren(slot);
     window.scrollTo({top:0,behavior:'instant'});
     try { await render(slot,section[0],draw); }

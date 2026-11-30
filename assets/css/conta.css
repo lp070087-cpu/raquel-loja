@@ -44,3 +44,26 @@ body[data-pagina="conta"] .pagina-topo h1{font-size:clamp(1.8rem,3vw,2.6rem)}
     box-shadow: none;
   }
 }
+
+/* Conta RM Motos */
+body[data-pagina="conta"] #conteudo { background: #f5f7fb; }
+body[data-pagina="conta"] .pagina-topo { background: linear-gradient(120deg,#fff 64%,#fff7cd); }
+body[data-pagina="conta"] .pagina-topo h1 { margin-bottom: 6px; letter-spacing: -.04em; }
+.conta-nav, .conta-card { border-color: #e0e6ef; border-radius: 18px; box-shadow: 0 6px 19px #10223e08; }
+.conta-nav__identity { padding-inline: 8px; }
+.conta-nav button { border-radius: 10px; }
+.conta-panel > h2 { font-size: clamp(1.35rem,3vw,1.75rem); margin-bottom: 17px; letter-spacing: -.035em; }
+.conta-welcome { background: radial-gradient(ellipse at top right,#294363,#101a2c 76%); color: white; border-color: transparent; }
+.conta-welcome h3 { font-size: clamp(1.4rem,4vw,2rem); line-height: 1.2; letter-spacing: -.035em; }
+.conta-welcome p { color: #dbe5f4; }
+.conta-welcome .btn--contorno { color: white; border-color: #ffffff65; background: transparent; }
+.conta-welcome .btn--contorno:hover { color: #0c1425; background: #fff3bc; border-color: #fff3bc; }
+.conta-welcome__icon, .conta-shortcut-icon { display: inline-grid; place-items: center; padding: 9px; margin-bottom: 12px; border-radius: 12px; background: #ffd400; color: #0c1425; }
+.conta-shortcut-icon { background: #fff3bc; }
+.conta-section-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.conta-section-heading h3 { margin: 0; }
+.conta-order { border-top: 3px solid var(--amarelo); }
+.conta-pickup { border: 1px solid #eed37b; }
+.conta-auth { border-top: 4px solid var(--amarelo); }
+.conta-form .entrada { min-height: 44px; }
+.conta-empty { background: #fff; border: 1px dashed #c9d4e3; }

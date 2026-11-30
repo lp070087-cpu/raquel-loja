@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { esc, moeda } from './utils.js';
+import { esc, moeda, icone } from './utils.js';
 import { montarAtendimento } from './admin-atendimento.js';
 import {carregamentoPainel} from './admin-carregamento.js';
 
@@ -39,7 +39,7 @@ export function tabelaEquipe(headers,rows) {
 }
 export function tabelaPedidos(orders,actions=false) {
   return `<div class="admin-orders-list">${tabelaEquipe(['Pedido','Cliente','Data','Total','Situação','Pagamento',...(actions?['Ações']:[])],orders.map(order=>[
-    esc(order.orderNumber),esc(order.user?.name || order.customerName || 'Cliente'),dataEquipe(order.createdAt),moeda(order.totalCents/100),esc(statusPedido(order.status)),order.paymentStatus==='PAID'?'Recebido':'Pendente',
+    `<span class="admin-order-id">${icone('sacola',19)}<strong>${esc(order.orderNumber)}</strong></span>`,esc(order.user?.name || order.customerName || 'Cliente'),dataEquipe(order.createdAt),moeda(order.totalCents/100),`<span class="admin-order-status" data-status="${esc(order.status)}">${esc(statusPedido(order.status))}</span>`,`<span class="admin-order-status" data-status="${order.paymentStatus==='PAID'?'PAID':'PENDING'}">${order.paymentStatus==='PAID'?'Recebido':'Pendente'}</span>`,
     ...(actions?[`<button class="btn btn--pequeno btn--contorno" type="button" data-order="${esc(order.id)}">Ver detalhes</button>`]:[]),
   ]))}</div>`;
 }
