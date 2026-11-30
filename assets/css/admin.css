@@ -444,3 +444,32 @@
 .admin-report-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}@media(min-width:1200px){.admin-report-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:620px){.admin-report-metrics{grid-template-columns:minmax(0,1fr)}}
 .admin-stock-overview .admin-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.admin-stock-overview .cartao-metrica:nth-child(3){border-color:#efca83}.admin-stock-overview .cartao-metrica:nth-child(4){border-color:#e6b3b7}.admin-stock-badge--low{background:#fff3d7;color:#8a5300}.admin-stock-badge--out{background:#fce8ea;color:#a12b38}.admin-stock-list .tabela td{padding:14px 12px;vertical-align:middle}.admin-stock-list .tabela td:first-child{font-weight:600}.admin-stock-list .admin-tag{white-space:nowrap}@media(max-width:1100px){.admin-stock-overview .admin-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:420px){.admin-stock-overview .admin-metrics{grid-template-columns:minmax(0,1fr)}}
 .admin-stock-list+h2{font-size:1rem;margin:24px 0 12px}
+
+@media (max-width: 1024px) {
+  .admin__principal > .menu-lateral__abrir.btn { display: inline-flex; margin-bottom: 16px; }
+  .admin > .admin__lateral { display: none; }
+  .admin > .menu-lateral__dialogo { background: var(--marinho); color: var(--branco); }
+  .admin .menu-lateral__fechar { color: var(--branco); border-color: rgb(255 255 255 / 35%); }
+  .menu-lateral__dialogo .admin__lateral { display: flex; flex-direction: column; align-items: stretch; }
+  .menu-lateral__dialogo .admin__menu { display: flex; flex-direction: column; }
+  .menu-lateral__dialogo .admin__rodape { display: block; }
+}
+
+.admin-stock-product { display: flex; align-items: center; gap: 8px; text-align: start; }
+.admin-stock-product strong, .admin-stock-product small { display: block; overflow-wrap: anywhere; }
+.admin-stock-product small { color: var(--texto-2); margin-top: 3px; }
+.admin-category-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--marinho);
+  background: var(--amarelo-suave);
+}
+.admin-stock-photo { flex: none; width: 40px; height: 40px; object-fit: contain; border-radius: 6px; }
+@media (max-width: 620px) {
+  .admin-stock-list td[data-label="Produto"] { display: block; }
+  .admin-stock-list td[data-label="Produto"]::before { display: none; }
+}

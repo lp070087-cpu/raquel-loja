@@ -207,10 +207,16 @@ for(const width of [320,375,390,430,768,1024,1440]) test(`responsividade ${width
   await expect(page.getByRole('heading',{name:'Olá, Raquel Teste!'})).toBeVisible();
   await page.evaluate(()=>document.fonts.ready);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  const menu = page.getByRole('button',{name:'Menu da conta'});
+  if(width<=767) {
+    await menu.click();
+    await expect(page.getByRole('dialog',{name:'Menu da conta'})).toBeVisible();
+  }
   expect(await page.locator('.conta-nav').evaluate(nav=>nav.scrollWidth<=nav.clientWidth)).toBe(true);
   await page.screenshot({path:testInfo.outputPath(`account-${width}.png`),fullPage:true});
   await page.getByRole('button',{name:'Meu perfil',exact:true}).click();
   await expect(page.getByLabel('Nome completo')).toBeVisible();
+  if(width<=767) await expect(menu).toHaveAttribute('aria-expanded','false');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:testInfo.outputPath(`profile-${width}.png`),fullPage:true});
 });

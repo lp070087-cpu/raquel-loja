@@ -1,3 +1,4 @@
+import { montarMenuLateral } from './menu-lateral.js';
 import { api } from './api.js';
 import { esc, icone } from './utils.js';
 import {carregamentoPainel} from './admin-carregamento.js';
@@ -74,6 +75,9 @@ export async function montarPainel(role) {
     const button = event.currentTarget; button.disabled = true;
     try { await api('/auth/logout',{method:'POST'}); location.replace('login.html'); }
     catch (error) { button.disabled = false; content.prepend(Object.assign(document.createElement('p'),{textContent:error.message,role:'alert'})); }
+  });
+  montarMenuLateral(document.getElementById('admin-lateral'), document.querySelector('.admin__principal'), {
+    rotulo: 'Menu do painel', largura: 1024, secao: '[data-secao]',
   });
   window.addEventListener('hashchange',draw);
   nav.addEventListener('click',event=>{const link=event.target.closest('[data-secao]');if(link&&location.hash===`#${link.dataset.secao}`){event.preventDefault();draw();}});

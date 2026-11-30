@@ -304,7 +304,9 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
             products: await db.product.findMany({
                 where,
                 select: {
-                    id: true, name: true, sku: true, priceCents:true, stock: true, active: true
+                    id: true, name: true, sku: true, priceCents:true, stock: true, active: true,
+                    category: { select: { slug: true, name: true } },
+                    images: { orderBy: { position: 'asc' }, take: 1, select: { imageUrl: true } }
                 }, orderBy: { stock: 'asc' }, take: p.take, skip: p.skip
             }), movements: await db.adminAudit.findMany({
                 where: { action: 'STOCK_ADJUSTED' }, orderBy: { createdAt: 'desc' }, take: 50, include: { actor: { select: {

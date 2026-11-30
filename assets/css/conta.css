@@ -30,3 +30,17 @@ body[data-pagina="conta"] .pagina-topo h1{font-size:clamp(1.8rem,3vw,2.6rem)}
 .conta-order [data-order-details]:not(:empty){margin-top:20px;padding-top:18px;border-top:1px solid var(--borda);font-size:.875rem;line-height:1.8}
 @media(max-width:767px){.conta-layout{grid-template-columns:minmax(0,1fr)}.conta-nav{position:static;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.conta-nav__identity{grid-column:1/-1;padding-bottom:12px}.conta-nav button{font-size:.78rem;padding:10px 8px}.conta-nav button[data-logout]{margin:0;border-top:0;border-radius:8px}.conta-pickup{flex-direction:column;align-items:flex-start;gap:8px;padding:16px}.conta-card{padding:18px}.conta-order__header>.conta-note{font-size:.72rem}}
 .conta-benefits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.conta-benefits span{padding:12px;border:1px solid var(--borda);border-radius:12px;background:var(--fundo-2);font-size:.75rem;text-align:center;color:var(--texto-2)}@media(max-width:620px){.conta-benefits{grid-template-columns:1fr}.conta-benefits span{text-align:left;padding:10px 14px}}
+
+.conta-nav button:hover { background: var(--fundo-2); }
+.conta-nav button[aria-current=page]:hover { background: var(--amarelo); }
+@media (max-width: 767px) {
+  .conta-panel > .menu-lateral__abrir.btn { display: inline-flex; margin-bottom: 16px; }
+  .conta-layout > .conta-nav { display: none; }
+  .menu-lateral__dialogo .conta-nav {
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+    border: 0;
+    box-shadow: none;
+  }
+}

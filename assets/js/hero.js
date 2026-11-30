@@ -47,7 +47,7 @@ export function htmlHero() {
   const itens = escolhidos.map((p, i) => `
     <div class="palco__item${i === 0 ? ' palco__item--ativo' : ''}" data-indice="${i}"
          data-produto="${esc(p.id)}" aria-hidden="${i === 0 ? 'false' : 'true'}">
-      <img src="${esc(p.foto)}" alt="${esc(p.nome)}" ${i === 0 ? '' : 'loading="lazy"'} decoding="async">
+      <img src="${esc(p.foto)}" alt="${esc(p.nome)}" ${i === 0 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">
     </div>`).join('');
 
   const pontos = escolhidos.map((p, i) => `

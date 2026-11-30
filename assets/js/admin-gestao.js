@@ -1,7 +1,7 @@
 import {cardsPagamentos,resumoRelatorios,organizarConfiguracoes} from './admin-resumos.js';
 import {montarAcessosBalcao} from './admin-balcao.js';
 import { api } from './api.js';
-import { esc, moeda, avisar } from './utils.js';
+import { esc, moeda, avisar, icone } from './utils.js';
 import { montarAtendimento } from './admin-atendimento.js';
 import { tabelaEquipe, tabelaPedidos, dataEquipe, statusPedido, caminhoLista, controlesLista, estadoLista } from './admin-funcionario.js';
 import {camposFotos,enviarFotos} from './admin-fotos.js';
@@ -15,13 +15,30 @@ const select = (name,title,options,value) => `<label>${title}<select class="entr
 const password = () => input('currentPassword','Sua senha atual','','type="password" autocomplete="current-password" required maxlength="128"');
 const numeric = value => Number.isFinite(Number(value)) ? Number(value) : 0;
 const cents = value => Math.round(numeric(value)*100);
+const categoryIcons = new Map([
+  ['oleos', 'gota'], ['filtros', 'filtro'], ['freios', 'disco'],
+  ['transmissao', 'corrente'], ['pneus', 'pneu'], ['capacetes', 'capacete'],
+  ['capas', 'capa'], ['capas-de-chuva', 'capa'], ['acessorios', 'ferramenta'],
+]);
+
+function stockIcon(product) {
+  return `<span class="admin-category-icon">${icone(categoryIcons.get(product.category?.slug) || 'caixa', 18)}</span>`;
+}
+
+function stockProduct(product) {
+  const photo = product.images?.[0]?.imageUrl;
+  const image = photo ? `<img class="admin-stock-photo" src="${esc(photo.startsWith('public/') ? '../'+photo : photo)}" alt="" loading="lazy" decoding="async">` : '';
+  const category = product.category?.name ? `<small>${esc(product.category.name)}</small>` : '';
+  return `<div class="admin-stock-product">${image}${stockIcon(product)}<div><strong>${esc(product.name)}</strong>${category}</div></div>`;
+}
+
 function cardsGestao(items,type) {
   if(!items.length)return '<div class="painel"><div class="painel__corpo">Nenhum registro encontrado.</div></div>';
   return `<div class="admin-card-grid" data-card-kind="${type}">${items.map(item=>{
     const product=type==='product';
     const photo=product?item.images?.[0]?.imageUrl:item.imageUrl;
     const image=photo?`<img class="admin-item-card__photo" src="${esc(photo.startsWith('public/')?'../'+photo:photo)}" alt="${esc(item.name)}" loading="lazy" decoding="async">`:'<div class="admin-item-card__photo admin-item-card__photo--empty">Sem foto</div>';
-    return `<article class="admin-item-card"><div class="admin-item-card__top"><span class="admin-tag ${item.active?'admin-tag--active':''}">${item.active?'Ativo':'Inativo'}</span><span class="micro texto-2">${product?'Produto':'Categoria'}</span></div>${image}<h2>${esc(item.name)}</h2><p class="micro texto-2">${esc(product?item.sku:item.slug)}</p>${product?`<p class="admin-item-card__category">${esc(item.category?.name||'Sem categoria')}</p><dl class="admin-item-card__values"><div><dt>Preço</dt><dd>${money(item.priceCents)}</dd></div><div><dt>Estoque</dt><dd>${esc(item.stock)} un.</dd></div></dl>`:''}<div class="admin-item-card__actions">${button(`edit-${type}`,item.id,'Editar')}${item.active?button(`disable-${type}`,item.id,'Desativar'):''}</div></article>`;
+    return `<article class="admin-item-card"><div class="admin-item-card__top"><span class="admin-tag ${item.active?'admin-tag--active':''}">${item.active?'Ativo':'Inativo'}</span><span class="micro texto-2">${product?stockIcon(item):'Categoria'}</span></div>${image}<h2>${esc(item.name)}</h2><p class="micro texto-2">${esc(product?item.sku:item.slug)}</p>${product?`<p class="admin-item-card__category">${esc(item.category?.name||'Sem categoria')}</p><dl class="admin-item-card__values"><div><dt>Preço</dt><dd>${money(item.priceCents)}</dd></div><div><dt>Estoque</dt><dd>${esc(item.stock)} un.</dd></div></dl>`:''}<div class="admin-item-card__actions">${button(`edit-${type}`,item.id,'Editar')}${item.active?button(`disable-${type}`,item.id,'Desativar'):''}</div></article>`;
   }).join('')}</div>`;
 }
 function mount(root,html,actions='') {
@@ -130,7 +147,7 @@ export async function montarGestao(root,section,refresh) {
     if(section==='estoque') {
       const data=await api(caminhoLista('/admin/stock','admin-stock')),{products,movements}=data;
       const summary=data.summary;
-      mount(root,`${summary?`<div class="admin-stock-overview">${metrics([["Produtos cadastrados",summary.totalProducts],["Unidades em estoque",summary.totalUnits],["Estoque baixo (1 a 5)",summary.lowStock],["Sem estoque",summary.outOfStock]])}</div>`:""}<p class="admin-section-note">Visão geral de todo o estoque. Reposição: de 1 a 5 unidades. Produtos zerados aparecem separadamente.</p><div data-stock-list class="admin-stock-list">${tabelaEquipe(['Produto','Código / SKU','Preço','Disponível','Ação'],products.map(p=>[esc(p.name),esc(p.sku),money(p.priceCents),`<span class="admin-tag ${p.stock===0?'admin-stock-badge--out':p.stock<=5?'admin-stock-badge--low':'admin-tag--active'}">${p.stock===0?'Sem estoque · ':p.stock<=5?'Baixo · ':''}${esc(p.stock)} un.</span>`,button('stock',p.id,'Ajustar estoque')]))}</div><h2>Últimas 50 movimentações</h2>${tabelaEquipe(['Data','Produto','Quantidade','Motivo','Responsável'],movements.map(m=>[dataEquipe(m.createdAt),esc(products.find(p=>p.id===m.entityId)?.name||m.entityId),esc(m.details?.delta),esc(m.details?.reason),esc(m.actor?.name||m.actorId||'Equipe')]))}`);
+      mount(root,`${summary?`<div class="admin-stock-overview">${metrics([["Produtos cadastrados",summary.totalProducts],["Unidades em estoque",summary.totalUnits],["Estoque baixo (1 a 5)",summary.lowStock],["Sem estoque",summary.outOfStock]])}</div>`:""}<p class="admin-section-note">Visão geral de todo o estoque. Reposição: de 1 a 5 unidades. Produtos zerados aparecem separadamente.</p><div data-stock-list class="admin-stock-list">${tabelaEquipe(['Produto','Código / SKU','Preço','Disponível','Ação'],products.map(p=>[stockProduct(p),esc(p.sku),money(p.priceCents),`<span class="admin-tag ${p.stock===0?'admin-stock-badge--out':p.stock<=5?'admin-stock-badge--low':'admin-tag--active'}">${p.stock===0?'Sem estoque · ':p.stock<=5?'Baixo · ':''}${esc(p.stock)} un.</span>`,button('stock',p.id,'Ajustar estoque')]))}</div><h2>Últimas 50 movimentações</h2>${tabelaEquipe(['Data','Produto','Quantidade','Motivo','Responsável'],movements.map(m=>[dataEquipe(m.createdAt),esc(products.find(p=>p.id===m.entityId)?.name||m.entityId),esc(m.details?.delta),esc(m.details?.reason),esc(m.actor?.name||m.actorId||'Equipe')]))}`);
       controlesLista(root.querySelector('[data-stock-list]'),'admin-stock',products,data,refresh,{search:'Buscar produto ou código'});
       const stockState=estadoLista('admin-stock'),filters=document.createElement('div');filters.className='admin-category-filters';filters.setAttribute('role','group');filters.setAttribute('aria-label','Filtrar disponibilidade do estoque');filters.innerHTML=[['all','Todos os produtos'],['low','Estoque baixo (1 a 5)'],['out','Sem estoque']].map(([value,title])=>`<button class="btn btn--pequeno btn--contorno" type="button" data-stock-status="${value}" aria-pressed="${(stockState.stockStatus||'all')===value}">${title}</button>`).join('');root.querySelector('[data-stock-list]').prepend(filters);filters.addEventListener('click',event=>{const button=event.target.closest('[data-stock-status]');if(!button)return;stockState.stockStatus=button.dataset.stockStatus;stockState.skip=0;refresh();});
       root.addEventListener('click',event=>{const target=event.target.closest('[data-stock]');if(!target)return;const product=products.find(p=>p.id===target.dataset.stock);editor(root,`Ajustar estoque: ${product.name}`,`<p class="admin-span">Estoque atual: ${product.stock}. Use uma quantidade positiva para entrada ou negativa para saída.</p>${input('delta','Variação de unidades','','required type="number" min="-1000000" max="1000000" step="1"')}${input('reason','Motivo do ajuste','','required minlength="3" maxlength="300"')}${password()}`,async data=>{if(!Number.isInteger(Number(data.delta))||Number(data.delta)===0)throw new Error('Informe uma quantidade inteira diferente de zero.');await save(`/admin/stock/${encodeURIComponent(product.id)}`,'POST',{delta:Number(data.delta),reason:data.reason.trim(),currentPassword:data.currentPassword});});});return;

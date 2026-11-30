@@ -1,3 +1,4 @@
+import { montarMenuLateral } from './menu-lateral.js';
 import { api } from './api.js';
 import { carregarCatalogo } from './catalogo-api.js';
 import { esc, moeda, icone } from './utils.js';
@@ -47,7 +48,10 @@ function orderCard(order) { return `<article class="conta-card conta-order"><div
 async function renderAccount(section=active) {
   active=sections[section]?section:'overview'; const current=++sequence;
   const icons={overview:'painel',profile:'usuarios',addresses:'loja',motorcycles:'moto',favorites:'coracao',orders:'sacola',security:'ajuste'};
-  frame(`<div class="conta-layout"><nav class="conta-nav" aria-label="Minha conta"><div class="conta-nav__identity"><span class="conta-avatar">${esc(user.name.trim().slice(0,2).toUpperCase())}</span><div><strong>${esc(user.name)}</strong><small>Sua conta na loja</small></div></div>${Object.entries(sections).map(([id,title])=>`<button type="button" data-section="${id}" ${active===id?'aria-current="page"':''}>${icone(icons[id],18)}<span>${title}</span></button>`).join('')}<button type="button" data-logout>Sair da conta</button></nav><section class="conta-panel" aria-label="${sections[active]}"><h2>${sections[active]}</h2><div data-body><div class="conta-skeleton" aria-label="Carregando"></div></div></section></div>`);
+  frame(`<div class="conta-layout"><nav id="conta-lateral" class="conta-nav" aria-label="Minha conta"><div class="conta-nav__identity"><span class="conta-avatar">${esc(user.name.trim().slice(0,2).toUpperCase())}</span><div><strong>${esc(user.name)}</strong><small>Sua conta na loja</small></div></div>${Object.entries(sections).map(([id,title])=>`<button type="button" data-section="${id}" ${active===id?'aria-current="page"':''}>${icone(icons[id],18)}<span>${title}</span></button>`).join('')}<button type="button" data-logout>${icone('sair',18)}<span>Sair da conta</span></button></nav><section class="conta-panel" aria-label="${sections[active]}"><h2>${sections[active]}</h2><div data-body><div class="conta-skeleton" aria-label="Carregando"></div></div></section></div>`);
+  montarMenuLateral(root.querySelector('.conta-nav'), root.querySelector('.conta-panel'), {
+    rotulo: 'Menu da conta', largura: 767, secao: '[data-section]',
+  });
   try {
     let html;
     if(active==='overview') {
@@ -109,7 +113,14 @@ async function handleClick(event) {
   const button=event.target.closest('button'); if(!button||button.disabled) return;
   if(button.hasAttribute('data-reveal')) { const input=button.previousElementSibling; input.type=input.type==='password'?'text':'password'; button.textContent=input.type==='password'?'Mostrar':'Ocultar'; button.setAttribute('aria-label',`${button.textContent} senha`); button.setAttribute('aria-pressed',String(input.type==='text')); return; }
   if(button.dataset.auth) { renderAuth(button.dataset.auth); return; }
-  if(button.dataset.section) { await renderAccount(button.dataset.section); return; }
+  if(button.dataset.section) {
+    const render = renderAccount(button.dataset.section);
+    const heading = root.querySelector('.conta-panel h2');
+    heading.tabIndex = -1;
+    heading.focus();
+    await render;
+    return;
+  }
   if(button.hasAttribute('data-retry')) { await renderAccount(); return; }
   if(button.hasAttribute('data-new-address')) { addressEditor(); return; }
   if(button.hasAttribute('data-new-motorcycle')) { motorcycleEditor(); return; }

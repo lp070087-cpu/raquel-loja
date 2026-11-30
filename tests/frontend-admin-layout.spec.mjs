@@ -15,6 +15,17 @@ test('estoque com indicadores globais e filtro de baixo até cinco unidades — 
  await page.locator('[data-stock-status="all"]').click();await expect(page.locator('[data-stock]')).toHaveCount(4);
  for(const width of [320,375,390,430,768,1024,1440]){await page.setViewportSize({width,height:950});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
  await mkdir('evidence/admin-layout',{recursive:true});await page.screenshot({path:'evidence/admin-layout/stock-overview-1440.png',fullPage:true});
+ await page.setViewportSize({width:390,height:850});
+ const menu=page.getByRole('button',{name:'Menu do painel'});
+ await menu.click();
+ await expect(page.getByRole('dialog',{name:'Menu do painel'})).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(menu).toHaveAttribute('aria-expanded','false');
+ await menu.click();
+ await page.getByRole('link',{name:'Estoque',exact:true}).click();
+ await expect(page.getByRole('dialog',{name:'Menu do painel'})).toBeHidden();
+ await expect(page.locator('.admin-stock-product .admin-category-icon')).toHaveCount(4);
+
 });
 
 // Visual/UI regression with explicit API fixtures, never writes to Neon.
