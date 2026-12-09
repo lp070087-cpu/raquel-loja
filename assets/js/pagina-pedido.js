@@ -9,6 +9,7 @@
    retirada e totais vêm do servidor, sem consultar pedidos do navegador.
    ============================================================================ */
 
+import {reciboAcoes,bindRecibos,abrirRecibo} from './recibo.js';
 import { LOJA, produtoPorId } from './dados.js';
 import { moeda, esc, icone, $, avisar, dataHora, prepararRevelar } from './utils.js';
 import { nomeStatus, corStatus } from './carrinho.js';
@@ -23,13 +24,14 @@ export async function montarPedido() {
   const q = new URLSearchParams(window.location.search);
   const id = q.get('id');
   alvo.innerHTML = '<p class="mensagem" role="status">Consultando seu pedido…</p>';
-  let pedido;
+  let pedido, recibo;
   try {
     if (!id) throw new Error('Selecione um pedido em Minha Conta.');
     const [resultado,perfilResult] = await Promise.all([api('/orders/' + encodeURIComponent(id)),api('/profile')]);
     const remoto = resultado.order || resultado;
     const endereco = remoto.addressSnapshot || {};
     const perfil = perfilResult.user;
+    recibo={...remoto,user:perfil};
     pedido = {
       id: remoto.orderNumber, criadoEm: remoto.createdAt,
       tipo: remoto.fulfillmentType === 'PICKUP' ? 'retirada' : 'entrega',
@@ -154,7 +156,7 @@ export async function montarPedido() {
     <div class="painel-dados mt-3">
       <h3>${icone('loja', 20)} Onde retirar</h3>
       <div class="painel-dados__linha"><span class="rot">Loja</span><span class="val">${esc(LOJA.nome)}</span></div>
-      <div class="painel-dados__linha"><span class="rot">Endereço</span><span class="val">${esc(LOJA.endereco.rua)} — ${esc(LOJA.endereco.bairro)}</span></div>
+      <div class="painel-dados__linha"><span class="rot">Endereço</span><span class="val">${esc(LOJA.endereco.rua)}, ${esc(LOJA.endereco.numero)} — ${esc(LOJA.endereco.bairro)}</span></div>
       <div class="painel-dados__linha"><span class="rot">Cidade</span><span class="val">${esc(LOJA.endereco.cidade)}/${esc(LOJA.endereco.estado)}</span></div>
       <div class="painel-dados__linha"><span class="rot">Horário</span><span class="val">${esc(LOJA.horario[0].dia)}: ${esc(LOJA.horario[0].hora)}</span></div>
     </div>`
@@ -200,8 +202,9 @@ export async function montarPedido() {
     });
   }
 
+  alvo.insertAdjacentHTML("beforeend",reciboAcoes(recibo));bindRecibos(alvo,recibo);
   const btnImprimir = document.getElementById('btn-imprimir');
-  if (btnImprimir) btnImprimir.addEventListener('click', () => window.print());
+  if (btnImprimir) btnImprimir.addEventListener('click', () => abrirRecibo(recibo));
 
   prepararRevelar();
 }

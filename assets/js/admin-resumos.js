@@ -5,7 +5,7 @@ const method=value=>({CASH:'Dinheiro',PIX:'Pix presencial',CARD:'Cartão na maqu
 const section=(title,body)=>`<section class="admin-summary-panel"><h2>${esc(title)}</h2>${body}</section>`;
 export function cardsPagamentos(payments){
   if(!payments.length)return section('Recebimentos','<p class="texto-2">Nenhum pagamento encontrado nesta consulta.</p>');
-  return `<div class="admin-payment-grid">${payments.map(p=>`<article class="admin-payment-card"><div class="admin-item-card__top"><span class="admin-tag admin-tag--active">Recebido</span><span>${esc(method(p.method))}</span></div><h2>${money(p.amountCents)}</h2><strong>${esc(p.order?.orderNumber||p.orderId)}</strong><p>${esc(dataEquipe(p.createdAt))}</p><p class="micro texto-2">Atendente: ${esc(p.employee?.name||'Equipe')}</p></article>`).join('')}</div>`;
+  return `<div class="admin-payment-grid">${payments.map(p=>`<article class="admin-payment-card"><div class="admin-item-card__top"><span class="admin-tag admin-tag--active">Recebido</span><span>${esc(method(p.method))}</span></div><h2>${money(p.amountCents)}</h2><strong>${esc(p.order?.orderNumber||p.orderId)}</strong><p>${esc(dataEquipe(p.createdAt))}</p><p class="micro texto-2">Atendente: ${esc(p.employee?.name||'Equipe')}</p><button type="button" class="btn btn--pequeno btn--contorno" data-payment-receipt="${esc(p.orderId)}">Comprovante</button></article>`).join('')}</div>`;
 }
 export function resumoRelatorios({summary={},statuses=[],payments=[],topProducts=[],notice}){
   const values=[['Pedidos',summary._count||0],['Total em pedidos',money(summary._sum?.totalCents)],['Descontos',money(summary._sum?.discountCents)],['Recebido no balcão',money(payments.reduce((sum,p)=>sum+Number(p._sum?.amountCents||0),0))]];
@@ -14,7 +14,7 @@ export function resumoRelatorios({summary={},statuses=[],payments=[],topProducts
 }
 export function organizarConfiguracoes(form){
   const grid=form.querySelector('.admin-field-grid');
-  const groups=[['Identidade e contato',['name','phone','email']],['Endereço da loja',['address','neighborhood','city','state','zipCode','addressConfirmed']],['Horários e confirmação',['openingHours','currentPassword']]];
+  const groups=[['Identidade e contato',['name','legalName','cnpj','stateRegistration','segment','phone','whatsapp','email']],['Endereço da loja',['address','number','complement','neighborhood','city','state','zipCode','addressConfirmed']],['Horários e confirmação',['openingHours','currentPassword']]];
   const fields=groups.map(([title,names])=>{const fieldset=document.createElement('fieldset');fieldset.className='admin-settings-group';const legend=document.createElement('legend');legend.textContent=title;fieldset.append(legend);for(const name of names){const label=form.elements[name]?.closest('label');if(label)fieldset.append(label);}return fieldset;});
   grid.replaceChildren(...fields);grid.classList.add('admin-settings-fields');
 }

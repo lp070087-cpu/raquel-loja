@@ -152,7 +152,7 @@ function htmlFooter(raiz) {
       <div>
         <h3>Contato</h3>
         <div class="footer__contato">
-          <span class="footer__contato-item">${icone('local', 17)}<span>${esc(LOJA.endereco.rua)}<br>${esc(LOJA.endereco.bairro)} — ${esc(LOJA.endereco.cidade)}/${esc(LOJA.endereco.estado)}</span></span>
+          <span class="footer__contato-item">${icone('local', 17)}<span>${esc(LOJA.endereco.rua)}, ${esc(LOJA.endereco.numero)}<br>${esc(LOJA.endereco.bairro)} — ${esc(LOJA.endereco.cidade)}/${esc(LOJA.endereco.estado)}</span></span>
           <a class="footer__contato-item" href="https://wa.me/${LOJA.whatsapp}" target="_blank" rel="noopener">${icone('telefone', 17)}<span>${esc(LOJA.whatsappExibicao)}</span></a>
           <span class="footer__contato-item">${icone('email', 17)}<span>${esc(LOJA.email)}</span></span>
           <span class="footer__contato-item">${icone('relogio', 17)}<span>${LOJA.horario.map((h) => `${esc(h.dia)}: ${esc(h.hora)}`).join('<br>')}</span></span>
@@ -161,7 +161,7 @@ function htmlFooter(raiz) {
     </div>
 
     <div class="footer__base">
-      <span>© ${ano} ${esc(LOJA.nome)} — CNPJ 00.000.000/0001-00 (exemplo)</span>
+      <span>© ${ano} ${esc(LOJA.nome)} — CNPJ: ${esc(LOJA.cnpj)}</span>
       <span class="footer__aviso">Apresentação demonstrativa. Preços, estoque e avaliações são exemplos e serão substituídos pelos dados reais da loja.</span>
     </div>
   </div>

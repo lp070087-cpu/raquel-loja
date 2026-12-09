@@ -10,9 +10,10 @@ export function carregarLoja() {
    if(!settings||typeof settings!=='object')return false;
    const has=key=>typeof settings[key]==='string'&&settings[key].trim();
    if(has('name'))LOJA.nome=settings.name;
-   if(has('email'))LOJA.email=settings.email;
-   if(has('phone')){const digits=settings.phone.replace(/\D/g,'');if(digits.length>=10&&digits.length<=15){LOJA.whatsapp=digits.length<=11?'55'+digits:digits;LOJA.whatsappExibicao=settings.phone;}}
-   for(const [key,target] of Object.entries({address:'rua',neighborhood:'bairro',city:'cidade',state:'estado',zipCode:'cep'}))if(has(key))LOJA.endereco[target]=settings[key];
+   if(typeof settings.email==='string')LOJA.email=settings.email;
+   for(const [key,target] of Object.entries({legalName:'razaoSocial',cnpj:'cnpj',stateRegistration:'ie',segment:'segmento'}))if(typeof settings[key]==='string')LOJA[target]=settings[key];
+   if(has('phone')||has('whatsapp')){const contact=settings.whatsapp||settings.phone;const digits=contact.replace(/\D/g,'');if(digits.length>=10&&digits.length<=15){LOJA.whatsapp=digits.length<=11?'55'+digits:digits;LOJA.whatsappExibicao=contact;}}
+   for(const [key,target] of Object.entries({address:'rua',number:'numero',complement:'complemento',neighborhood:'bairro',city:'cidade',state:'estado',zipCode:'cep'}))if(typeof settings[key]==='string')LOJA.endereco[target]=settings[key];
    if(has('city'))LOJA.cidade=settings.city;
    if(has('state'))LOJA.estado=settings.state;
    if(has('openingHours'))LOJA.horario=[{dia:'Atendimento',hora:settings.openingHours}];

@@ -3,6 +3,7 @@ import type { PrismaClient, Prisma } from '@prisma/client';
 import argon2 from 'argon2';
 import { z } from 'zod';
 import { ApiError, publicProduct, publicUser, token } from './domain.js';
+import {companySettings} from './company.js';
 import {jpegUpload} from './media.js';
 const text = z.string().trim().min(1).max(200);
 const currentPassword = z.string().min(1).max(128);
@@ -76,7 +77,7 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
                 id: true, name: true, slug: true, active: true, imageUrl:true
             }, orderBy: { name: 'asc' }
         }) }));
-    app.get('/api/store', async () => ({ settings: Object.fromEntries((await db.storeSetting.findMany({ where: { key: { in: ['name', 'phone', 'email', 'address', 'openingHours', 'city', 'state', 'zipCode', 'neighborhood', 'addressConfirmed'] } } })).map(s => [s.key, s.value])) }));
+    app.get('/api/store', async () => ({ settings: await companySettings(db) }));
     async function admin(req: any) {
         const session = await auth(req);
         if (session.user.role !== 'ADMIN')
@@ -579,13 +580,13 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
     });
     app.get('/api/admin/settings', async (req) => {
         await admin(req);
-        return { settings: Object.fromEntries((await db.storeSetting.findMany({ where: { key: { in: ['name', 'phone', 'email', 'address', 'openingHours', 'city', 'state', 'zipCode', 'neighborhood', 'addressConfirmed'] } } })).map(s => [s.key, s.value])) };
+        return { settings: await companySettings(db) };
     });
     app.patch('/api/admin/settings', limited, async (req) => {
         await admin(req);
         const data = z.object({
             settings: z.object({
-                name: text.optional(), phone: z.string().max(30).optional(), email: z.email().optional(), address: z.string().trim().max(500).optional(), openingHours: z.string().trim().max(500).optional(), city: text.optional(), state: z.string().regex(/^[A-Z]{2}$/).optional(), zipCode: z.string().regex(/^\d{5}-?\d{3}$/).optional(), neighborhood: text.optional(), addressConfirmed:z.enum(['true','false']).optional()
+                name: text.optional(), legalName:text.optional(), cnpj:z.string().regex(/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/).optional(), stateRegistration:z.string().trim().max(30).optional(), segment:text.optional(), number:text.optional(), complement:z.string().trim().max(200).optional(), whatsapp:z.string().max(30).optional(), phone: z.string().max(30).optional(), email: z.email().optional(), address: z.string().trim().max(500).optional(), openingHours: z.string().trim().max(500).optional(), city: text.optional(), state: z.string().regex(/^[A-Z]{2}$/).optional(), zipCode: z.string().regex(/^\d{5}-?\d{3}$/).optional(), neighborhood: text.optional(), addressConfirmed:z.enum(['true','false']).optional()
             }).strict(), currentPassword
         }).strict().parse(req.body);
         const s = await sensitive(req, data.currentPassword);
@@ -599,7 +600,7 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
                     });
             await audit(tx, s.userId, 'STORE_SETTINGS_UPDATED', 'StoreSetting', 'store', { keys: Object.keys(data.settings) });
         });
-        return { settings: Object.fromEntries((await db.storeSetting.findMany({ where: { key: { in: ['name', 'phone', 'email', 'address', 'openingHours', 'city', 'state', 'zipCode', 'neighborhood', 'addressConfirmed'] } } })).map(s => [s.key, s.value])) };
+        return { settings: await companySettings(db) };
     });
     app.get('/api/admin/audit', async (req) => {
         await admin(req);

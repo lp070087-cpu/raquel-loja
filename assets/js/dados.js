@@ -35,23 +35,24 @@
    ============================================================================ */
 
 export const LOJA = {
-  nome: 'Moto Peças',                 // placeholder — troque quando houver marca
+  nome: 'RM MOTOS',
+  razaoSocial: 'RM MOTOS LTDA', cnpj: '62.413.762/0001-77', ie: '1272588-92', segmento: 'PEÇAS E ACESSÓRIOS', enderecoConfirmado: true,                 // placeholder — troque quando houver marca
   slogan: 'Peças e acessórios para sua moto',
   cidade: 'Olinda',
   estado: 'PE',
-  whatsapp: '5581900000000',
-  whatsappExibicao: '(81) 90000-0000',
-  email: 'contato@motopecas.com.br',
+  whatsapp: '',
+  whatsappExibicao: 'Não informado',
+  email: '',
   /* ENDEREÇO DEMONSTRATIVO — usado em TODO o site (contato, rodapé, retirada
      na loja, checkout, pedido e painel). Um lugar só: mudar aqui muda tudo.
      Não é localização comercial verificada. */
   endereco: {
-    rua: 'Rua das Meninas',
-    numero: '27',
-    bairro: 'Águas Compridas',
-    cidade: 'Olinda',
+    rua: 'ESTRADA DE ÁGUAS COMPRIDAS',
+    numero: '630',
+    bairro: 'ÁGUAS COMPRIDAS',
+    cidade: 'OLINDA',
     estado: 'PE',
-    cep: '53160-010',
+    cep: '53160-800',
   },
   horario: [
     { dia: 'Segunda a sexta', hora: '8h às 18h' },
@@ -81,7 +82,7 @@ export const CUPONS = [
 export function enderecoEmLinha(l) {
   const e = (l || LOJA).endereco;
   const num = e.numero ? `, ${e.numero}` : '';
-  return `${e.rua}${num} — ${e.bairro}, ${e.cidade} — ${e.estado}, ${e.cep}`;
+  return `${e.rua}${num}${e.complemento?" "+e.complemento:""} — ${e.bairro}, ${e.cidade} — ${e.estado}, ${e.cep}`;
 }
 
 /* ----------------------------------------------------------------- MAPA ---
@@ -103,7 +104,7 @@ export function enderecoEmLinha(l) {
    e desenhar o marcador com o valor guardado. Ver assets/js/mapa.js. */
 export const MAPA = {
   /* consulta enviada ao geocodificador — o endereço demonstrativo */
-  consulta: 'Rua das Meninas, 27, Águas Compridas, Olinda - PE, 53160-010, Brasil',
+  get consulta() { return enderecoEmLinha(LOJA) + ', Brasil'; },
   /* Centro de Olinda/PE: só o PONTO DE PARTIDA do mapa quando a consulta ainda
      não respondeu ou falhou. Não é a posição da loja. */
   centroReserva: [-7.9958, -34.8453],
@@ -616,16 +617,7 @@ export const FAQ = [
 
 /* --------------------------------------------------------- DADOS DO ADMIN -- */
 /* Credenciais da demonstração. NÃO é autenticação real. */
-export const ADMIN_DEMO = { usuario: 'admin', senha: 'demo123' };
 
-export const CLIENTES_DEMO = [
-  { nome: 'Rafael Andrade', telefone: '(81) 98812-4477', cidade: 'Recife', uf: 'PE', pedidos: 3, total: 486.7, desde: '2024-03-11' },
-  { nome: 'Juliana Prado', telefone: '(81) 99640-1203', cidade: 'Olinda', uf: 'PE', pedidos: 2, total: 339.8, desde: '2024-07-02' },
-  { nome: 'Marcos Vinícius', telefone: '(81) 98118-5566', cidade: 'Jaboatão', uf: 'PE', pedidos: 4, total: 812.4, desde: '2023-11-19' },
-  { nome: 'Camila Torres', telefone: '(81) 99273-8841', cidade: 'Paulista', uf: 'PE', pedidos: 1, total: 18.9, desde: '2025-01-08' },
-  { nome: 'Diego Freitas', telefone: '(81) 98660-2290', cidade: 'Caruaru', uf: 'PE', pedidos: 5, total: 1043.5, desde: '2023-06-24' },
-  { nome: 'Patrícia Lima', telefone: '(81) 99452-7712', cidade: 'Recife', uf: 'PE', pedidos: 2, total: 649.8, desde: '2024-09-30' },
-];
 
 /* --------------------------------------------------------- FRETE (DEMO) ---- */
 /* SIMULAÇÃO — nenhuma API é chamada. Ver assets/js/frete.js */

@@ -1,3 +1,4 @@
+import {reciboAcoes,bindRecibos} from './recibo.js';
 import {api} from './api.js';
 import {esc,moeda} from './utils.js';
 export async function montarAtendimento(root) {
@@ -22,6 +23,7 @@ export async function montarAtendimento(root) {
     ${!closed&&order.paymentStatus==='PENDING'?'<button class="btn btn--contorno" type="button" data-balcao="cancel">Cancelar pedido e devolver estoque</button>':''}
     ${order.counterPayment?`<p class="micro">Recebimento registrado em ${esc(new Date(order.counterPayment.createdAt).toLocaleString('pt-BR'))}. Funcionário: ${esc(order.counterPayment.employeeId)}.</p>`:''}
     ${order.pickedUpAt?`<p>Entrega registrada em ${esc(new Date(order.pickedUpAt).toLocaleString('pt-BR'))}.</p>`:''}`;
+    result.insertAdjacentHTML('beforeend',reciboAcoes(order));bindRecibos(result,order);
   }
   result.addEventListener('change',()=>{const b=result.querySelector('[data-balcao="complete"]');if(b)b.disabled=!(result.querySelector('[data-confirm-delivery]')?.checked&&(order.paymentStatus==='PAID'||result.querySelector('#atendimento-metodo')?.value));});
   async function lookup(){const data=await api('/staff/orders/lookup',{method:'POST',body:{code}});order=data.order;draw();}
@@ -30,6 +32,6 @@ export async function montarAtendimento(root) {
   result.addEventListener('click',e=>{const button=e.target.closest('[data-balcao]');if(!button||button.disabled)return;const action=button.dataset.balcao;let body={code};
     if(action==='complete'){if(!result.querySelector('[data-confirm-delivery]')?.checked)return;body.receivedAndDelivered=true;if(order.paymentStatus==='PENDING'){body.method=result.querySelector('select').value;if(!body.method)return;}}
     if(action==='cancel'){const reason=prompt('Motivo do cancelamento (mínimo 3 caracteres):');if(!reason||reason.trim().length<3)return;body.reason=reason.trim();if(!confirm('Cancelar o pedido e devolver os itens ao estoque?'))return;}
-    busy(async()=>{const response=await api(`/staff/orders/${encodeURIComponent(order.id)}/${action}`,{method:'POST',body});if(action==='complete'){const done=response.completed;result.innerHTML=`<div class="atendimento-success"><span class="admin-tag admin-tag--active">Atendimento concluído</span><h3>Pedido ${esc(done.orderNumber)}</h3><p>${moeda(done.totalCents/100)} · ${esc(names[done.paymentMethod]||done.paymentMethod)}</p><p>Pagamento registrado e produtos entregues. O cliente já pode consultar o status atualizado.</p><p class="texto-2">Pronto para o próximo código.</p></div>`;form.reset();order=null;lastCode=null;}else await lookup();}).then(()=>codeField.focus({preventScroll:true}));
+    busy(async()=>{const response=await api(`/staff/orders/${encodeURIComponent(order.id)}/${action}`,{method:'POST',body});if(action==='complete'){const done=response.completed;result.innerHTML=`<div class="atendimento-success"><span class="admin-tag admin-tag--active">Atendimento concluído</span><h3>Pedido ${esc(done.orderNumber)}</h3><p>${moeda(done.totalCents/100)} · ${esc(names[done.paymentMethod]||done.paymentMethod)}</p><p>Pagamento registrado e produtos entregues. O cliente já pode consultar o status atualizado.</p><p class="texto-2">Pronto para o próximo código.</p></div>`;const completed={...order,...done,status:'COMPLETED',paymentStatus:'PAID'};result.insertAdjacentHTML('beforeend',reciboAcoes(completed));bindRecibos(result,completed);form.reset();order=null;lastCode=null;}else await lookup();}).then(()=>codeField.focus({preventScroll:true}));
   });
 }

@@ -205,7 +205,7 @@ export function montarHome() {
     <div class="contato-card__item">${icone('email', 21)}
       <span><strong>E-mail</strong><span>${esc(LOJA.email)}</span></span></div>
     <div class="contato-card__item">${icone('local', 21)}
-      <span><strong>Endereço</strong><span>${esc(LOJA.endereco.rua)} — ${esc(LOJA.endereco.bairro)}, ${esc(LOJA.endereco.cidade)}/${esc(LOJA.endereco.estado)}</span></span></div>
+      <span><strong>Endereço</strong><span>${esc(LOJA.endereco.rua)}, ${esc(LOJA.endereco.numero)} — ${esc(LOJA.endereco.bairro)}, ${esc(LOJA.endereco.cidade)}/${esc(LOJA.endereco.estado)}</span></span></div>
     <div class="contato-card__item">${icone('relogio', 21)}
       <span><strong>Horário</strong><span>${LOJA.horario.map((h) => `${esc(h.dia)}: ${esc(h.hora)}`).join('<br>')}</span></span></div>`;
 

@@ -54,7 +54,7 @@ export function linkWaze(l) {
 /* Guarda a resposta do geocodificador para não repetir a consulta a cada
    visita — é o que a política de uso do serviço pede. Se o endereço mudar em
    dados.js, a chave muda e a consulta é refeita sozinha. */
-const CHAVE_CACHE = 'motopecas-geo-' + MAPA.consulta.length + '-' + simples(MAPA.consulta);
+const chaveCache = () => 'motopecas-geo-' + MAPA.consulta.length + '-' + simples(MAPA.consulta);
 const VALIDADE_MS = 30 * 24 * 60 * 60 * 1000;
 
 function simples(s) {
@@ -66,7 +66,7 @@ function simples(s) {
 
 function lerCache() {
   try {
-    const bruto = window.localStorage.getItem(CHAVE_CACHE);
+    const bruto = window.localStorage.getItem(chaveCache());
     if (!bruto) return null;
     const d = JSON.parse(bruto);
     if (!d || !d.lat || !d.lon) return null;
@@ -77,7 +77,7 @@ function lerCache() {
 
 function gravarCache(lat, lon, rotulo) {
   try {
-    window.localStorage.setItem(CHAVE_CACHE, JSON.stringify({ lat, lon, rotulo, em: Date.now() }));
+    window.localStorage.setItem(chaveCache(), JSON.stringify({ lat, lon, rotulo, em: Date.now() }));
   } catch (e) { /* sem armazenamento: segue sem cache */ }
 }
 
