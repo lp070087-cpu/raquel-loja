@@ -30,7 +30,7 @@ export function montarContato() {
         <div class="contato-card__item">
           ${icone('local', 22)}
           <span><strong>Endereço</strong>
-          <span>${esc(LOJA.endereco.rua)} — ${esc(LOJA.endereco.bairro)}<br>${esc(LOJA.endereco.cidade)}/${esc(LOJA.endereco.estado)} · CEP ${esc(LOJA.endereco.cep)}</span></span>
+          <span>${esc(LOJA.endereco.rua)}, ${esc(LOJA.endereco.numero)} — ${esc(LOJA.endereco.bairro)}<br>${esc(LOJA.endereco.cidade)}/${esc(LOJA.endereco.estado)} · CEP ${esc(LOJA.endereco.cep)}</span></span>
         </div>
         <div class="contato-card__item">
           ${icone('relogio', 22)}
@@ -87,7 +87,7 @@ export function montarContato() {
       <div class="painel-dados">
         <h3>Endereço e horário</h3>
         <div class="painel-dados__linha"><span class="rot">Loja</span><span class="val">${esc(LOJA.nome)}</span></div>
-        <div class="painel-dados__linha"><span class="rot">Endereço</span><span class="val">${esc(LOJA.endereco.rua)}</span></div>
+        <div class="painel-dados__linha"><span class="rot">Endereço</span><span class="val">${esc(LOJA.endereco.rua)}, ${esc(LOJA.endereco.numero)}</span></div>
         <div class="painel-dados__linha"><span class="rot">Bairro</span><span class="val">${esc(LOJA.endereco.bairro)}</span></div>
         <div class="painel-dados__linha"><span class="rot">Cidade</span><span class="val">${esc(LOJA.endereco.cidade)}/${esc(LOJA.endereco.estado)}</span></div>
         <div class="painel-dados__linha"><span class="rot">CEP</span><span class="val">${esc(LOJA.endereco.cep)}</span></div>

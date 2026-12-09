@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { ApiError, hash, token, equal, csrfToken, csrfValid, decrypt, discountFor, publicUser, publicProduct } from './domain.js';
 import * as v from './validation.js';
 import {registerCounter} from './counter.js';
+import {companySettings} from './company.js';
 import {registerAdmin} from './admin.js';
 import {registerTerminal} from './terminal.js';
 export interface Config {
@@ -554,7 +555,9 @@ export async function buildApp(db: PrismaClient, config: Config) {
         });
         if (!order)
             throw new ApiError(404, 'NOT_FOUND', 'Pedido não encontrado.');
-        return { order: orderResponse(order) };
+        const event=await db.orderEvent.findFirst({where:{orderId:order.id,type:'CREATED_STOCK_RESERVED'},select:{details:true}});
+        const details=event?.details as {company?:Record<string,string>}|null;
+        return { order: {...orderResponse(order), company:details?.company} };
     });
     app.post('/api/orders', { config: { rateLimit: {
                 max: 20, timeWindow: '1 minute'
@@ -612,7 +615,7 @@ export async function buildApp(db: PrismaClient, config: Config) {
                         }, include: { items: true }
                     });
                     await tx.pickupCodeReservation.update({where:{codeHash:pickupCode.codeHash},data:{orderId:created.id}});
-                    await tx.orderEvent.create({data:{orderId:created.id,actorId:s.userId,type:'CREATED_STOCK_RESERVED',details:{totalCents:created.totalCents,items:c.items.map(i=>({productId:i.productId,quantity:i.quantity}))}}});
+                    await tx.orderEvent.create({data:{orderId:created.id,actorId:s.userId,type:'CREATED_STOCK_RESERVED',details:{company:await companySettings(tx),totalCents:created.totalCents,items:c.items.map(i=>({productId:i.productId,quantity:i.quantity}))}}});
                     if (coupon)
                         await tx.couponRedemption.create({ data: {
                                 couponId: coupon.coupon.id, userId: s.userId, orderId: created.id

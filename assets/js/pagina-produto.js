@@ -200,7 +200,7 @@ export function montarProduto() {
     <div class="painel-dados">
       <h3>${icone('loja', 19)} Retirada na loja</h3>
       <p class="texto-2 pequeno">Sem pagamento online: você reserva agora e paga no balcão, na hora de retirar. O site gera um código de retirada para apresentar na loja.</p>
-      <div class="painel-dados__linha"><span class="rot">Endereço</span><span class="val">${esc(LOJA.endereco.rua)} — ${esc(LOJA.endereco.bairro)}</span></div>
+      <div class="painel-dados__linha"><span class="rot">Endereço</span><span class="val">${esc(LOJA.endereco.rua)}, ${esc(LOJA.endereco.numero)} — ${esc(LOJA.endereco.bairro)}</span></div>
       <div class="painel-dados__linha"><span class="rot">Cidade</span><span class="val">${esc(LOJA.endereco.cidade)}/${esc(LOJA.endereco.estado)}</span></div>
       <div class="painel-dados__linha"><span class="rot">Horário</span><span class="val">${esc(LOJA.horario[0].dia)}: ${esc(LOJA.horario[0].hora)}</span></div>
     </div>
