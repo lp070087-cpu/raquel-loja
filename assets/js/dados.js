@@ -106,8 +106,8 @@ export function enderecoEmLinha(l) {
    Na versão final: geocodificar no servidor UMA vez, guardar lat/lon no banco
    e desenhar o marcador com o valor guardado. Ver assets/js/mapa.js. */
 export const MAPA = {
-  /* consulta enviada ao geocodificador — o endereço demonstrativo */
-  consulta: 'Rua das Meninas, 27, Águas Compridas, Olinda - PE, 53160-010, Brasil',
+  /* Consulta para o endereço comercial informado pelo proprietário. */
+  consulta: 'ESTRADA DE ÁGUAS COMPRIDAS, 630, ÁGUAS COMPRIDAS, OLINDA - PE, 53160-800, Brasil',
   /* Centro de Olinda/PE: só o PONTO DE PARTIDA do mapa quando a consulta ainda
      não respondeu ou falhou. Não é a posição da loja. */
   centroReserva: [-7.9958, -34.8453],
