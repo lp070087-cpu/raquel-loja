@@ -1,9 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient, Prisma } from '@prisma/client';
 import argon2 from 'argon2';
+import QRCode from 'qrcode';
 import { z } from 'zod';
 import { ApiError, publicProduct, publicUser, token } from './domain.js';
 import {companySettings} from './company.js';
+import {buildPixPayload,isPixKey,pendingPixAmount} from './pix.js';
 import {jpegUpload} from './media.js';
 const text = z.string().trim().min(1).max(200);
 const currentPassword = z.string().min(1).max(128);
@@ -72,6 +74,23 @@ function validateCoupon(c: any) {
 }
 export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req: any) => Promise<any>) {
     function transaction<T>(run:(tx:Prisma.TransactionClient)=>Promise<T>):Promise<T>{return db.$transaction(run,{timeout:15000,maxWait:10000});}
+    app.get('/api/pix/qr', {config:{rateLimit:{max:20,timeWindow:'1 minute'}}}, async (req, reply) => {
+        const input=z.object({orderNumber:z.string().trim().min(1).max(50)}).strict().parse(req.query);
+        const order=await db.order.findUnique({where:{orderNumber:input.orderNumber},select:{totalCents:true,paymentStatus:true,status:true,counterPayment:{select:{amountCents:true}},events:{where:{type:'COUNTER_PAYMENT'},select:{details:true}}}});
+        if(!order)throw new ApiError(404,'ORDER_NOT_FOUND','Pedido não encontrado.');
+        if(order.paymentStatus!=='PENDING'||order.status==='CANCELLED')throw new ApiError(409,'PAYMENT_NOT_PENDING','Não há saldo pendente para este pedido.');
+        const amountCents=pendingPixAmount(order);
+        if(!amountCents)throw new ApiError(409,'PAYMENT_NOT_PENDING','Não há saldo pendente para este pedido.');
+        const company=await companySettings(db,true);
+        const pixSetting=await db.storeSetting.findUnique({where:{key:'pixKey'},select:{value:true}});
+        const pixKey=pixSetting?pixSetting.value:process.env.PIX_KEY||'';
+        if(!pixKey.trim())throw new ApiError(409,'PIX_NOT_CONFIGURED','Configure a chave Pix nas configurações empresariais.');
+        if(!isPixKey(pixKey))throw new ApiError(409,'PIX_KEY_INVALID','Revise a chave Pix nas configurações empresariais.');
+        const payload=buildPixPayload({key:pixKey,amountCents,merchantName:company.name,city:company.city,txid:input.orderNumber});
+        const qrDataUrl=await QRCode.toDataURL(payload,{errorCorrectionLevel:'M',margin:2,width:320});
+        reply.header('Cache-Control','no-store');
+        return {qrDataUrl,amountCents};
+    });
     app.get('/api/categories', async () => ({ categories: await db.category.findMany({
             where: { active: true }, select: {
                 id: true, name: true, slug: true, active: true, imageUrl:true
@@ -584,13 +603,13 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
     });
     app.get('/api/admin/settings', async (req) => {
         await admin(req);
-        return { settings: await companySettings(db) };
+        return { settings: await companySettings(db,true) };
     });
     app.patch('/api/admin/settings', limited, async (req) => {
         await admin(req);
         const data = z.object({
             settings: z.object({
-                name: text.optional(), legalName:text.optional(), cnpj:z.string().regex(/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/).optional(), stateRegistration:z.string().trim().max(30).optional(), segment:text.optional(), number:text.optional(), complement:z.string().trim().max(200).optional(), whatsapp:z.string().max(30).optional(), phone: z.string().max(30).optional(), email: z.email().optional(), address: z.string().trim().max(500).optional(), openingHours: z.string().trim().max(500).optional(), city: text.optional(), state: z.string().regex(/^[A-Z]{2}$/).optional(), zipCode: z.string().regex(/^\d{5}-?\d{3}$/).optional(), neighborhood: text.optional(), addressConfirmed:z.enum(['true','false']).optional()
+                name: text.optional(), legalName:text.optional(), cnpj:z.string().regex(/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/).optional(), stateRegistration:z.string().trim().max(30).optional(), segment:text.optional(), number:text.optional(), complement:z.string().trim().max(200).optional(), whatsapp:z.string().max(30).optional(), phone: z.string().max(30).optional(), email: z.email().optional(), address: z.string().trim().max(500).optional(), openingHours: z.string().trim().max(500).optional(), city: text.optional(), state: z.string().regex(/^[A-Z]{2}$/).optional(), zipCode: z.string().regex(/^\d{5}-?\d{3}$/).optional(), neighborhood: text.optional(), addressConfirmed:z.enum(['true','false']).optional(), pixKey:z.string().trim().max(77).optional()
             }).strict(), currentPassword
         }).strict().parse(req.body);
         const s = await sensitive(req, data.currentPassword);
@@ -604,7 +623,7 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
                     });
             await audit(tx, s.userId, 'STORE_SETTINGS_UPDATED', 'StoreSetting', 'store', { keys: Object.keys(data.settings) });
         });
-        return { settings: await companySettings(db) };
+        return { settings: await companySettings(db,true) };
     });
     app.get('/api/admin/audit', async (req) => {
         await admin(req);

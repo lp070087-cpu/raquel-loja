@@ -12,11 +12,11 @@ export function imprimirComprovante(order, payment, method) {
   const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>RM Motos - ${esc(payment.orderNumber)}</title>
 <style>
 @page { size: 80mm 297mm; margin: 4mm; }
-*{box-sizing:border-box} body{width:72mm;max-width:100%;margin:0;color:#000;background:#fff;font:10pt Arial,sans-serif;overflow-wrap:anywhere}
+*{box-sizing:border-box} body{width:72mm;max-width:100%;margin:0;color:#000;background:#fff;font:10pt "Courier New",Courier,monospace;font-weight:700;overflow-wrap:anywhere}
 header{text-align:center;border-bottom:1px dashed;padding-bottom:2mm} h1{font-size:15pt;margin:0 0 2mm} h2,p{margin:2mm 0}
 h2{font-size:11pt} small{display:block} .linha{display:flex;justify-content:space-between;gap:2mm;padding:1.5mm 0;break-inside:avoid}
 .linha strong{white-space:nowrap} .total{border-top:1px dashed;font-size:12pt} footer{border-top:1px dashed;margin-top:2mm;padding-top:2mm}
-</style><body><header><h1>RM Motos</h1>Comprovante de retirada · Sem valor fiscal</header>
+</style><body><header><h1>RM MOTOS</h1>Comprovante de retirada</header>
 <h2>Pedido ${esc(payment.orderNumber)}</h2>
 <p>${esc(order.user?.name || 'Cliente')}</p>
 <p>${esc(new Date(payment.pickedUpAt || order.createdAt).toLocaleString('pt-BR',{timeZone:'America/Recife'}))}</p>

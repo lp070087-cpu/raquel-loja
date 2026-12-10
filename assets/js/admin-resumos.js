@@ -59,7 +59,7 @@ export function resumoRelatorios({summary={},statuses=[],payments=[],topProducts
 }
 export function organizarConfiguracoes(form){
   const grid=form.querySelector('.admin-field-grid');
-  const groups=[['Identidade empresarial',['name','legalName','segment','cnpj','stateRegistration']],['Contato',['phone','whatsapp','email']],['Endereço comercial',['address','number','complement','neighborhood','city','state','zipCode','addressConfirmed']],['Horários e confirmação',['openingHours','currentPassword']]];
+  const groups=[['Identidade empresarial',['name','legalName','segment','cnpj','stateRegistration']],['Recebimento Pix',['pixKey']],['Contato',['phone','whatsapp','email']],['Endereço comercial',['address','number','complement','neighborhood','city','state','zipCode','addressConfirmed']],['Horários e confirmação',['openingHours','currentPassword']]];
   const fields=groups.map(([title,names])=>{const fieldset=document.createElement('fieldset');fieldset.className='admin-settings-group';const legend=document.createElement('legend');legend.textContent=title;fieldset.append(legend);for(const name of names){const label=form.elements[name]?.closest('label');if(label)fieldset.append(label);}return fieldset;});
   grid.replaceChildren(...fields);grid.classList.add('admin-settings-fields');
 }
