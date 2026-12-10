@@ -153,10 +153,7 @@ export async function montarPedido() {
     <div class="hero__ctas mt-4" style="justify-content:center">
       <a class="btn btn--grande" href="conta.html?secao=pedidos">${icone('lista', 20)} Ver meus pedidos</a>
       <a class="btn btn--grande btn--contorno" href="catalogo.html">Continuar comprando</a>
-      <a class="btn btn--grande btn--contorno" target="_blank" rel="noopener"
-         href="https://wa.me/${LOJA.whatsapp}?text=${encodeURIComponent(`Olá! Fiz o pedido ${pedido.id}${retirada ? ' (retirada na loja)' : ''} e queria confirmar.`)}">
-        ${icone('telefone', 20)} Falar com a loja
-      </a>
+      ${LOJA.whatsapp?`<a class="btn btn--grande btn--contorno" target="_blank" rel="noopener" href="https://wa.me/${LOJA.whatsapp}?text=${encodeURIComponent(`Olá! Fiz o pedido ${pedido.id}${retirada ? ' (retirada na loja)' : ''} e queria confirmar.`)}">${icone('telefone',20)} Falar com a loja</a>`:''}
     </div>
 
   </div>`;
