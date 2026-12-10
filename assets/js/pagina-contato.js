@@ -19,14 +19,14 @@ export function montarContato() {
       <span class="selo">Atendimento</span>
       <h2 class="mt-2">Como falar com a gente</h2>
       <div class="contato-card__lista">
-        <a class="contato-card__item" href="https://wa.me/${LOJA.whatsapp}" target="_blank" rel="noopener">
+        ${LOJA.whatsapp?`<a class="contato-card__item" href="https://wa.me/${LOJA.whatsapp}" target="_blank" rel="noopener">`:`<div class="contato-card__item">`}
           ${icone('telefone', 22)}
-          <span><strong>WhatsApp</strong><span>${esc(LOJA.whatsappExibicao)} — resposta no horário comercial</span></span>
-        </a>
-        <a class="contato-card__item" href="mailto:${esc(LOJA.email)}">
+          <span><strong>WhatsApp</strong><span>${LOJA.whatsapp?`${esc(LOJA.whatsappExibicao)} — resposta no horário comercial`:esc(LOJA.whatsappExibicao)}</span></span>
+        ${LOJA.whatsapp?'</a>':'</div>'}
+        ${LOJA.email?`${LOJA.email?`<a class="contato-card__item" href="mailto:${esc(LOJA.email)}">`:`<div class="contato-card__item">`}`:`<div class="contato-card__item">`}
           ${icone('email', 22)}
           <span><strong>E-mail</strong><span>${esc(LOJA.email)}</span></span>
-        </a>
+        ${LOJA.email?'</a>':'</div>'}
         <div class="contato-card__item">
           ${icone('local', 22)}
           <span><strong>Endereço</strong>

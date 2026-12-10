@@ -50,7 +50,7 @@ export function cardsPagamentos(payments) {
         <div class="admin-item-card__top"><span class="admin-payment-card__method">${icone(paymentIcons[p.method]||'carteira',18)} ${esc(method(p.method))}</span><span class="admin-tag admin-tag--active">Recebido</span></div>
         <h3>${money(p.amountCents)}</h3><strong>Pedido ${esc(p.order?.orderNumber||p.orderId)}</strong>
         <p>${esc(dataEquipe(p.createdAt))} · ${esc(p.employee?.name||'Equipe')}</p>
-      </article>`).join('')}</div>`;
+      <button type="button" class="btn btn--pequeno btn--contorno" data-payment-receipt="${esc(p.orderId)}">Comprovante</button></article>`).join('')}</div>`;
 }
 export function resumoRelatorios({summary={},statuses=[],payments=[],topProducts=[],notice}){
   const values=[['Pedidos',summary._count||0],['Total em pedidos',money(summary._sum?.totalCents)],['Descontos',money(summary._sum?.discountCents)],['Recebido no balcão',money(payments.reduce((sum,p)=>sum+Number(p._sum?.amountCents||0),0))]];
@@ -59,7 +59,7 @@ export function resumoRelatorios({summary={},statuses=[],payments=[],topProducts
 }
 export function organizarConfiguracoes(form){
   const grid=form.querySelector('.admin-field-grid');
-  const groups=[['Identidade e contato',['name','phone','email']],['Endereço da loja',['address','neighborhood','city','state','zipCode','addressConfirmed']],['Horários e confirmação',['openingHours','currentPassword']]];
+  const groups=[['Identidade empresarial',['name','legalName','segment','cnpj','stateRegistration']],['Contato',['phone','whatsapp','email']],['Endereço comercial',['address','number','complement','neighborhood','city','state','zipCode','addressConfirmed']],['Horários e confirmação',['openingHours','currentPassword']]];
   const fields=groups.map(([title,names])=>{const fieldset=document.createElement('fieldset');fieldset.className='admin-settings-group';const legend=document.createElement('legend');legend.textContent=title;fieldset.append(legend);for(const name of names){const label=form.elements[name]?.closest('label');if(label)fieldset.append(label);}return fieldset;});
   grid.replaceChildren(...fields);grid.classList.add('admin-settings-fields');
 }

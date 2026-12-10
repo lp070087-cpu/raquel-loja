@@ -10,3 +10,13 @@ backend/coverage/
 evidence/
 dist-public/
 .vercel/
+# Local data and backups
+*.sqlite
+*.sqlite3
+*.db
+*.db-*
+*.dump
+*.bak
+*.backup
+/backups/
+/db-backups/

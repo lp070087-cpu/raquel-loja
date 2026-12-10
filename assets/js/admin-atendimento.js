@@ -1,4 +1,4 @@
-import { botoesComprovante, imprimirComprovante } from './admin-comprovante.js';
+import {reciboAcoes,bindRecibos} from './recibo.js';
 import {api} from './api.js';
 import {esc,moeda} from './utils.js';
 export async function montarAtendimento(root) {
@@ -22,22 +22,17 @@ export async function montarAtendimento(root) {
     ${!closed?`<button class="btn" type="button" data-balcao="complete" ${order.paymentStatus==='PAID'?'':'disabled'}>${order.paymentStatus==='PAID'?'Concluir retirada':'Receber e entregar'}</button>`:''}
     ${!closed&&order.paymentStatus==='PENDING'?'<button class="btn btn--contorno" type="button" data-balcao="cancel">Cancelar pedido e devolver estoque</button>':''}
     ${order.counterPayment?`<p class="micro">Recebimento registrado em ${esc(new Date(order.counterPayment.createdAt).toLocaleString('pt-BR'))}. Funcionário: ${esc(order.counterPayment.employeeId)}.</p>`:''}
-    ${order.status==='COMPLETED' && order.paymentStatus==='PAID'?botoesComprovante:''}
+    ${order.status==='COMPLETED' && order.paymentStatus==='PAID'?reciboAcoes(order):''}
     ${order.pickedUpAt?`<p>Entrega registrada em ${esc(new Date(order.pickedUpAt).toLocaleString('pt-BR'))}.</p>`:''}`;
   }
-  result.addEventListener('change',()=>{const b=result.querySelector('[data-balcao="complete"]');if(b)b.disabled=!(order.paymentStatus==='PAID'||result.querySelector('#atendimento-metodo')?.value);});
-  async function lookup(){const data=await api('/staff/orders/lookup',{method:'POST',body:{code}});order=data.order;draw();}
+  result.addEventListener('change',()=>{if(order?.status==='COMPLETED')bindRecibos(result,order);const b=result.querySelector('[data-balcao="complete"]');if(b)b.disabled=!(order.paymentStatus==='PAID'||result.querySelector('#atendimento-metodo')?.value);});
+  async function lookup(){const data=await api('/staff/orders/lookup',{method:'POST',body:{code}});order=data.order;draw();if(order.status==='COMPLETED'&&order.paymentStatus==='PAID')bindRecibos(result,order);}
   async function busy(fn){codeField.disabled=true;for(const b of root.querySelectorAll('button'))b.disabled=true;feedback.textContent='Consultando o servidor…';try{await fn();feedback.textContent='Operação confirmada pelo servidor.';}catch(e){lastCode=null;feedback.textContent=e.message;result.querySelectorAll('[data-balcao]').forEach(b=>b.disabled=true);}finally{codeField.disabled=false;for(const b of form.querySelectorAll('button'))b.disabled=false;}}
   form.addEventListener('submit',e=>{e.preventDefault();clearTimeout(timer);if(codeField.disabled||!form.reportValidity())return;if(lastCode===codeField.value&&order)return;code=codeField.value;lastCode=code;result.innerHTML='';busy(()=>lookup());});
   result.addEventListener('click',e=>{
-    if(e.target.closest('[data-comprovante]')){
-      const document = receipt || { order, payment:order };
-      imprimirComprovante(document.order,document.payment,names[document.payment.paymentMethod]);
-      return;
-    }
     const button=e.target.closest('[data-balcao]');if(!button||button.disabled)return;const action=button.dataset.balcao;let body={code};
     if(action==='complete'){body.receivedAndDelivered=true;if(order.paymentStatus==='PENDING'){body.method=result.querySelector('select').value;if(!body.method)return;}}
     if(action==='cancel'){const reason=prompt('Motivo do cancelamento (mínimo 3 caracteres):');if(!reason||reason.trim().length<3)return;body.reason=reason.trim();if(!confirm('Cancelar o pedido e devolver os itens ao estoque?'))return;}
-    busy(async()=>{const response=await api(`/staff/orders/${encodeURIComponent(order.id)}/${action}`,{method:'POST',body});if(action==='complete'){const done=response.completed;receipt={order,payment:done};result.innerHTML=`<div class="atendimento-success"><span class="admin-tag admin-tag--active">Atendimento concluído</span><h3>Pedido ${esc(done.orderNumber)}</h3><p>${moeda(done.totalCents/100)} · ${esc(names[done.paymentMethod]||done.paymentMethod)}</p><p>Pagamento registrado e produtos entregues. O cliente já pode consultar o status atualizado.</p><p class="texto-2">Pronto para o próximo código.</p>${botoesComprovante}</div>`;form.reset();order=null;lastCode=null;}else await lookup();}).then(()=>codeField.focus({preventScroll:true}));
+    busy(async()=>{const response=await api(`/staff/orders/${encodeURIComponent(order.id)}/${action}`,{method:'POST',body});if(action==='complete'){const done=response.completed;const completed={...order,...done,status:'COMPLETED',paymentStatus:'PAID'};receipt={order:completed,payment:done};result.innerHTML=`<div class="atendimento-success"><span class="admin-tag admin-tag--active">Atendimento concluído</span><h3>Pedido ${esc(done.orderNumber)}</h3><p>${moeda(done.totalCents/100)} · ${esc(names[done.paymentMethod]||done.paymentMethod)}</p><p>Pagamento registrado e produtos entregues. O cliente já pode consultar o status atualizado.</p><p class="texto-2">Pronto para o próximo código.</p>${reciboAcoes(completed)}</div>`;bindRecibos(result,completed);form.reset();order=null;lastCode=null;}else await lookup();}).then(()=>codeField.focus({preventScroll:true}));
   });
 }

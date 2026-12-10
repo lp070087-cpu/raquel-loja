@@ -49,7 +49,7 @@ function htmlHeader(pagina, raiz) {
     </div>
     <div class="topo__itens">
       <a class="topo__item" href="${p}localizador.html">${icone('moto', 14)} Peças para a sua moto</a>
-      <a class="topo__item" href="https://wa.me/${LOJA.whatsapp}" target="_blank" rel="noopener">${icone('telefone', 14)} ${esc(LOJA.whatsappExibicao)}</a>
+      ${LOJA.whatsapp?`<a class="topo__item" href="https://wa.me/${LOJA.whatsapp}" target="_blank" rel="noopener">${icone('telefone', 14)} ${esc(LOJA.whatsappExibicao)}</a>`:`<span class="topo__item">${icone('telefone', 14)} ${esc(LOJA.whatsappExibicao)}</span>`}
     </div>
   </div>
 </div>
@@ -154,8 +154,8 @@ function htmlFooter(raiz) {
         <h3>Contato</h3>
         <div class="footer__contato">
           <span class="footer__contato-item">${icone('local', 17)}<span>${esc(LOJA.endereco.rua)}<br>${esc(LOJA.endereco.bairro)} — ${esc(LOJA.endereco.cidade)}/${esc(LOJA.endereco.estado)}</span></span>
-          <a class="footer__contato-item" href="https://wa.me/${LOJA.whatsapp}" target="_blank" rel="noopener">${icone('telefone', 17)}<span>${esc(LOJA.whatsappExibicao)}</span></a>
-          <span class="footer__contato-item">${icone('email', 17)}<span>${esc(LOJA.email)}</span></span>
+          ${LOJA.whatsapp?`<a class="footer__contato-item" href="https://wa.me/${LOJA.whatsapp}" target="_blank" rel="noopener">${icone('telefone', 17)}<span>${esc(LOJA.whatsappExibicao)}</span></a>`:`<span class="footer__contato-item">${icone('telefone', 17)}<span>${esc(LOJA.whatsappExibicao)}</span></span>`}
+          <span class="footer__contato-item">${icone('email', 17)}<span>${esc(LOJA.email||'Não informado')}</span></span>
           <span class="footer__contato-item">${icone('relogio', 17)}<span>${LOJA.horario.map((h) => `${esc(h.dia)}: ${esc(h.hora)}`).join('<br>')}</span></span>
         </div>
       </div>
@@ -163,7 +163,8 @@ function htmlFooter(raiz) {
 
     <div class="footer__base">
       <a href="${p}admin/login.html">Área da equipe</a>
-      <span>© ${ano} ${esc(LOJA.nome)} — CNPJ 00.000.000/0001-00 (exemplo)</span>
+      <span>© ${ano} ${esc(LOJA.nome)} — CNPJ ${esc(LOJA.cnpj)}</span>
+      <span class="footer__aviso">Dados cadastrais informados pelo proprietário; não substituem validação fiscal.</span>
       <span class="footer__aviso">Apresentação demonstrativa. Preços, estoque e avaliações são exemplos e serão substituídos pelos dados reais da loja.</span>
     </div>
   </div>

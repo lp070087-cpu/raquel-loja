@@ -201,9 +201,9 @@ export function montarHome() {
   });
   document.getElementById('lista-contato').innerHTML = `
     <div class="contato-card__item">${icone('telefone', 21)}
-      <span><strong>WhatsApp</strong><span>${esc(LOJA.whatsappExibicao)} — resposta no horário comercial</span></span></div>
+      <span><strong>WhatsApp</strong><span>${LOJA.whatsapp?`${esc(LOJA.whatsappExibicao)} — resposta no horário comercial`:esc(LOJA.whatsappExibicao)}</span></span></div>
     <div class="contato-card__item">${icone('email', 21)}
-      <span><strong>E-mail</strong><span>${esc(LOJA.email)}</span></span></div>
+      <span><strong>E-mail</strong><span>${esc(LOJA.email||'Não informado')}</span></span></div>
     <div class="contato-card__item">${icone('local', 21)}
       <span><strong>Endereço</strong><span>${esc(LOJA.endereco.rua)}, ${esc(LOJA.endereco.numero)} — ${esc(LOJA.endereco.bairro)}, ${esc(LOJA.endereco.cidade)}/${esc(LOJA.endereco.estado)}</span></span></div>
     <div class="contato-card__item">${icone('relogio', 21)}

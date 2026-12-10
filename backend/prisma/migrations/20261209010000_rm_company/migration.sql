@@ -13,4 +13,4 @@ INSERT INTO "StoreSetting" ("key","value","updatedAt") VALUES
 ('state','PE',CURRENT_TIMESTAMP),
 ('zipCode','53160-800',CURRENT_TIMESTAMP),
 ('addressConfirmed','true',CURRENT_TIMESTAMP)
-ON CONFLICT ("key") DO UPDATE SET "value"=EXCLUDED."value","updatedAt"=CURRENT_TIMESTAMP;
+ON CONFLICT ("key") DO NOTHING;

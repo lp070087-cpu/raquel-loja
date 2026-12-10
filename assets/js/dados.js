@@ -35,23 +35,27 @@
    ============================================================================ */
 
 export const LOJA = {
-  nome: 'RM Motos',                   // padrão; o painel pode trocar em Configurações
+  nome: 'RM MOTOS',
+  razaoSocial: 'RM MOTOS LTDA',
+  cnpj: '62.413.762/0001-77',
+  ie: '1272588-92',
+  segmento: 'PEÇAS E ACESSÓRIOS',
+  enderecoConfirmado: true, // endereço comercial informado pelo proprietário; cadastro fiscal não validado
   slogan: 'Peças e acessórios para sua moto',
   cidade: 'Olinda',
   estado: 'PE',
-  whatsapp: '5581900000000',
-  whatsappExibicao: '(81) 90000-0000',
-  email: 'contato@motopecas.com.br',
-  /* ENDEREÇO DEMONSTRATIVO — usado em TODO o site (contato, rodapé, retirada
-     na loja, checkout, pedido e painel). Um lugar só: mudar aqui muda tudo.
-     Não é localização comercial verificada. */
+  whatsapp: '',
+  whatsappExibicao: 'Não informado',
+  email: '',
+  /* Endereço comercial confirmado pelo proprietário. Dados cadastrais fiscais
+     informados não foram validados por fonte oficial. */
   endereco: {
-    rua: 'Rua das Meninas',
-    numero: '27',
-    bairro: 'Águas Compridas',
-    cidade: 'Olinda',
+    rua: 'ESTRADA DE ÁGUAS COMPRIDAS',
+    numero: '630',
+    bairro: 'ÁGUAS COMPRIDAS',
+    cidade: 'OLINDA',
     estado: 'PE',
-    cep: '53160-010',
+    cep: '53160-800',
   },
   horario: [
     { dia: 'Segunda a sexta', hora: '8h às 18h' },
