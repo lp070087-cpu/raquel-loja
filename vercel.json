@@ -14,7 +14,7 @@
       "has": [
         {
           "type": "host",
-          "value": "raquel-loja-[a-z0-9-]+-lp070087-5894s-projects\\.vercel\\.app"
+          "value": "raquel-loja-git-codex-rm-motos-preview-lp070087-5894s-projects\\.vercel\\.app"
         }
       ],
       "destination": "https://raquel-loja-ew91-git-codex-rm-mo-3172f0-lp070087-5894s-projects.vercel.app/api/:path*"
