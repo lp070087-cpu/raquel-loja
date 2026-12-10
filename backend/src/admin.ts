@@ -75,7 +75,7 @@ function validateCoupon(c: any) {
 export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req: any) => Promise<any>) {
     function transaction<T>(run:(tx:Prisma.TransactionClient)=>Promise<T>):Promise<T>{return db.$transaction(run,{timeout:15000,maxWait:10000});}
     app.get('/api/pix/qr', {config:{rateLimit:{max:20,timeWindow:'1 minute'}}}, async (req, reply) => {
-        const input=z.object({orderNumber:z.string().trim().min(1).max(50)}).strict().parse(req.query);
+        const input=z.object({orderNumber:z.string().trim().min(1).max(50)}).parse(req.query);
         const order=await db.order.findUnique({where:{orderNumber:input.orderNumber},select:{totalCents:true,paymentStatus:true,status:true,counterPayment:{select:{amountCents:true}},events:{where:{type:'COUNTER_PAYMENT'},select:{details:true}}}});
         if(!order)throw new ApiError(404,'ORDER_NOT_FOUND','Pedido não encontrado.');
         if(order.paymentStatus!=='PENDING'||order.status==='CANCELLED')throw new ApiError(409,'PAYMENT_NOT_PENDING','Não há saldo pendente para este pedido.');
