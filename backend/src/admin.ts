@@ -4,7 +4,7 @@ import argon2 from 'argon2';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { ApiError, publicProduct, publicUser, token } from './domain.js';
-import {companySettings} from './company.js';
+import {companyDefaults,companySettings} from './company.js';
 import {buildPixPayload,isPixKey,pendingPixAmount} from './pix.js';
 import {jpegUpload} from './media.js';
 const text = z.string().trim().min(1).max(200);
@@ -75,18 +75,25 @@ function validateCoupon(c: any) {
 export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req: any) => Promise<any>) {
     function transaction<T>(run:(tx:Prisma.TransactionClient)=>Promise<T>):Promise<T>{return db.$transaction(run,{timeout:15000,maxWait:10000});}
     app.get('/api/pix/qr', {config:{rateLimit:{max:20,timeWindow:'1 minute'}}}, async (req, reply) => {
-        const input=z.object({orderNumber:z.string().trim().min(1).max(50)}).parse(req.query);
-        const order=await db.order.findUnique({where:{orderNumber:input.orderNumber},select:{totalCents:true,paymentStatus:true,status:true,counterPayment:{select:{amountCents:true}},events:{where:{type:'COUNTER_PAYMENT'},select:{details:true}}}});
-        if(!order)throw new ApiError(404,'ORDER_NOT_FOUND','Pedido não encontrado.');
-        if(order.paymentStatus!=='PENDING'||order.status==='CANCELLED')throw new ApiError(409,'PAYMENT_NOT_PENDING','Não há saldo pendente para este pedido.');
-        const amountCents=pendingPixAmount(order);
-        if(!amountCents)throw new ApiError(409,'PAYMENT_NOT_PENDING','Não há saldo pendente para este pedido.');
-        const company=await companySettings(db,true);
-        const pixSetting=await db.storeSetting.findUnique({where:{key:'pixKey'},select:{value:true}});
-        const pixKey=pixSetting?pixSetting.value:process.env.PIX_KEY||'';
+        const input=z.object({orderNumber:z.string().trim().min(1).max(50),amountCents:z.coerce.number().int().min(1).max(100000000).optional()}).parse(req.query);
+        const isPreviewDemo=process.env.VERCEL_ENV==='preview'&&input.orderNumber.startsWith('DEMO-');
+        let amountCents:number,pixKey:string,merchantName:string,city:string;
+        if(isPreviewDemo){
+            if(!input.amountCents)throw new ApiError(400,'INVALID_DEMO_AMOUNT','Prévia demonstrativa sem valor válido.');
+            amountCents=input.amountCents;pixKey=process.env.PIX_DEMO_KEY||'';merchantName=companyDefaults.name;city=companyDefaults.city;
+        }else{
+            const order=await db.order.findUnique({where:{orderNumber:input.orderNumber},select:{totalCents:true,paymentStatus:true,status:true,counterPayment:{select:{amountCents:true}},events:{where:{type:'COUNTER_PAYMENT'},select:{details:true}}}});
+            if(!order)throw new ApiError(404,'ORDER_NOT_FOUND','Pedido não encontrado.');
+            if(order.paymentStatus!=='PENDING'||order.status==='CANCELLED')throw new ApiError(409,'PAYMENT_NOT_PENDING','Não há saldo pendente para este pedido.');
+            amountCents=pendingPixAmount(order);
+            if(!amountCents)throw new ApiError(409,'PAYMENT_NOT_PENDING','Não há saldo pendente para este pedido.');
+            const company=await companySettings(db,true);
+            const pixSetting=await db.storeSetting.findUnique({where:{key:'pixKey'},select:{value:true}});
+            pixKey=pixSetting?pixSetting.value:process.env.PIX_KEY||'';merchantName=company.name;city=company.city;
+        }
         if(!pixKey.trim())throw new ApiError(409,'PIX_NOT_CONFIGURED','Configure a chave Pix nas configurações empresariais.');
         if(!isPixKey(pixKey))throw new ApiError(409,'PIX_KEY_INVALID','Revise a chave Pix nas configurações empresariais.');
-        const payload=buildPixPayload({key:pixKey,amountCents,merchantName:company.name,city:company.city,txid:input.orderNumber});
+        const payload=buildPixPayload({key:pixKey,amountCents,merchantName,city,txid:input.orderNumber});
         const qrDataUrl=await QRCode.toDataURL(payload,{errorCorrectionLevel:'M',margin:2,width:320});
         reply.header('Cache-Control','no-store');
         return {qrDataUrl,amountCents};
