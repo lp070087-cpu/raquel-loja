@@ -2,10 +2,37 @@
   "installCommand": "npm --prefix backend ci --include=dev",
   "buildCommand": "npm --prefix backend run db:generate && npm --prefix backend run build:vercel && node scripts/build-public.mjs",
   "outputDirectory": "dist-public",
-  "functions": {"api/index.mjs": {"maxDuration": 60, "includeFiles": "backend/node_modules/.prisma/client/**"}},
+  "functions": {
+    "api/index.mjs": {
+      "maxDuration": 60,
+      "includeFiles": "backend/node_modules/.prisma/client/**"
+    }
+  },
   "rewrites": [
-    {"source": "/api/:path*", "has": [{"type": "host", "value": "raquel-loja\\.vercel\\.app"}], "destination": "https://raquel-loja-ew91.vercel.app/api/:path*"},
-    {"source": "/api/:path*", "destination": "/api/index"}
+    {
+      "source": "/api/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "raquel-loja-[a-z0-9-]+-lp070087-5894s-projects\\.vercel\\.app"
+        }
+      ],
+      "destination": "https://raquel-loja-ew91-git-codex-rm-mo-3172f0-lp070087-5894s-projects.vercel.app/api/:path*"
+    },
+    {
+      "source": "/api/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "raquel-loja\\.vercel\\.app"
+        }
+      ],
+      "destination": "https://raquel-loja-ew91.vercel.app/api/:path*"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index"
+    }
   ],
   "cleanUrls": true,
   "trailingSlash": false
