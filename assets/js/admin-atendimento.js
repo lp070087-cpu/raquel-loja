@@ -22,11 +22,11 @@ export async function montarAtendimento(root) {
     ${!closed?`<button class="btn" type="button" data-balcao="complete" ${order.paymentStatus==='PAID'?'':'disabled'}>${order.paymentStatus==='PAID'?'Concluir retirada':'Receber e entregar'}</button>`:''}
     ${!closed&&order.paymentStatus==='PENDING'?'<button class="btn btn--contorno" type="button" data-balcao="cancel">Cancelar pedido e devolver estoque</button>':''}
     ${order.counterPayment?`<p class="micro">Recebimento registrado em ${esc(new Date(order.counterPayment.createdAt).toLocaleString('pt-BR'))}. Funcionário: ${esc(order.counterPayment.employeeId)}.</p>`:''}
-    ${order.status==='COMPLETED' && order.paymentStatus==='PAID'?reciboAcoes(order):''}
+    ${(!closed&&order.paymentStatus==='PENDING')||(order.status==='COMPLETED'&&order.paymentStatus==='PAID')?reciboAcoes(order):''}
     ${order.pickedUpAt?`<p>Entrega registrada em ${esc(new Date(order.pickedUpAt).toLocaleString('pt-BR'))}.</p>`:''}`;
   }
-  result.addEventListener('change',()=>{if(order?.status==='COMPLETED')bindRecibos(result,order);const b=result.querySelector('[data-balcao="complete"]');if(b)b.disabled=!(order.paymentStatus==='PAID'||result.querySelector('#atendimento-metodo')?.value);});
-  async function lookup(){const data=await api('/staff/orders/lookup',{method:'POST',body:{code}});order=data.order;draw();if(order.status==='COMPLETED'&&order.paymentStatus==='PAID')bindRecibos(result,order);}
+  result.addEventListener('change',()=>{const b=result.querySelector('[data-balcao="complete"]');if(b)b.disabled=!(order.paymentStatus==='PAID'||result.querySelector('#atendimento-metodo')?.value);});
+  async function lookup(){const data=await api('/staff/orders/lookup',{method:'POST',body:{code}});order=data.order;draw();bindRecibos(result,order);}
   async function busy(fn){codeField.disabled=true;for(const b of root.querySelectorAll('button'))b.disabled=true;feedback.textContent='Consultando o servidor…';try{await fn();feedback.textContent='Operação confirmada pelo servidor.';}catch(e){lastCode=null;feedback.textContent=e.message;result.querySelectorAll('[data-balcao]').forEach(b=>b.disabled=true);}finally{codeField.disabled=false;for(const b of form.querySelectorAll('button'))b.disabled=false;}}
   form.addEventListener('submit',e=>{e.preventDefault();clearTimeout(timer);if(codeField.disabled||!form.reportValidity())return;if(lastCode===codeField.value&&order)return;code=codeField.value;lastCode=code;result.innerHTML='';busy(()=>lookup());});
   result.addEventListener('click',e=>{

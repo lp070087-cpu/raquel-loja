@@ -8,7 +8,7 @@ const status={PAID:'CONFIRMADO',PENDING:'PENDENTE',REFUNDED:'ESTORNADO',FAILED:'
 const method={ON_PICKUP:'Na retirada',CASH:'Dinheiro',PIX:'Pix presencial',CARD:'Cartão'};
 export function empresaAtual(){const e=LOJA.endereco;return {name:LOJA.nome,legalName:LOJA.razaoSocial,cnpj:LOJA.cnpj,stateRegistration:LOJA.ie,segment:LOJA.segmento,address:e.rua,number:e.numero,complement:e.complemento,neighborhood:e.bairro,city:e.cidade,state:e.estado,zipCode:e.cep}}
 export function saldoPendente(o){
- if(o.paymentStatus==='PAID')return 0;
+ if(o.paymentStatus!=='PENDING'||['CANCELLED','COMPLETED'].includes(o.status))return 0;
  const total=Math.max(0,Number(o.totalCents)||0);
  const eventPayments=(o.events||[]).filter(e=>e.type==='COUNTER_PAYMENT').reduce((sum,e)=>sum+Math.max(0,Number(e.details?.amountCents)||0),0);
  const payments=(o.payments||[]).reduce((sum,p)=>sum+Math.max(0,Number(p.amountCents)||0),0);
@@ -61,5 +61,5 @@ export function abrirRecibo(o,kind='sale'){
  win.document.getElementById('share').href='https://wa.me/?text='+encodeURIComponent(text);
  });
 }
-export function reciboAcoes(o){return '<div class="admin-actions"><button class="btn btn--contorno" type="button" data-receipt="sale">Comprovante / PDF</button><button class="btn btn--contorno" type="button" data-receipt="copy">Segunda via</button>'+(o.paymentStatus==='PAID'?'<button class="btn btn--contorno" type="button" data-receipt="payment">Pagamento</button>':'')+(o.pickedUpAt?'<button class="btn btn--contorno" type="button" data-receipt="pickup">Retirada</button>':'')+'</div>'}
+export function reciboAcoes(o){return '<div class="admin-actions"><button class="btn btn--contorno" type="button" data-receipt="sale">'+(saldoPendente(o)>0?'Gerar cobrança Pix / PDF':'Comprovante / PDF')+'</button><button class="btn btn--contorno" type="button" data-receipt="copy">Segunda via</button>'+(o.paymentStatus==='PAID'?'<button class="btn btn--contorno" type="button" data-receipt="payment">Pagamento</button>':'')+(o.pickedUpAt?'<button class="btn btn--contorno" type="button" data-receipt="pickup">Retirada</button>':'')+'</div>'}
 export function bindRecibos(root,o){root.querySelectorAll('[data-receipt]').forEach(b=>b.addEventListener('click',()=>abrirRecibo(o,b.dataset.receipt)))}
