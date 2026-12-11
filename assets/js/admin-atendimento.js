@@ -23,7 +23,7 @@ export async function montarAtendimento(root,account) {
     ${!closed?`<button class="btn" type="button" data-balcao="complete" ${order.paymentStatus==='PAID'?'':'disabled'}>${order.paymentStatus==='PAID'?'Concluir retirada':'Receber e entregar'}</button>`:''}
     ${!closed&&order.paymentStatus==='PENDING'?'<button class="btn btn--contorno" type="button" data-balcao="cancel">Cancelar pedido e devolver estoque</button>':''}
     ${order.counterPayment?`<p class="micro">Recebimento registrado em ${esc(new Date(order.counterPayment.createdAt).toLocaleString('pt-BR'))}. Funcionário: ${esc(order.counterPayment.employeeId)}.</p>`:''}
-    ${order.status!=='CANCELLED'?reciboAcoes(order):''}
+    ${(!closed && ['PENDING','PAID'].includes(order.paymentStatus)) || (order.status==='COMPLETED' && order.paymentStatus==='PAID') ? reciboAcoes(order) : ''}
     ${order.pickedUpAt?`<p>Entrega registrada em ${esc(new Date(order.pickedUpAt).toLocaleString('pt-BR'))}.</p>`:''}`;
   }
   result.addEventListener('change',()=>{const b=result.querySelector('[data-balcao="complete"]');if(b)b.disabled=!(order.paymentStatus==='PAID'||result.querySelector('#atendimento-metodo')?.value);});
