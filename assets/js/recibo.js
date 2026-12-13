@@ -90,24 +90,25 @@ export function abrirRecibo(order,kind='sale'){
      <div><h2 id="rm-receipt-title">Comprovante / 2ª via</h2><p>Pedido ${esc(order.orderNumber)} <span class="admin-tag">${esc(order.status==='CANCELLED'?'CANCELADO':status[order.paymentStatus]||order.paymentStatus)}</span></p></div>
      <button type="button" class="btn btn--contorno rm-receipt-close" aria-label="Fechar comprovante" autofocus>×</button>
    </header>
-   <div class="rm-receipt-scroll" aria-label="Visualização do comprovante"><p role="status">Carregando comprovante…</p></div>
+   <div class="rm-receipt-scroll" aria-label="Visualização do comprovante">
+     <form id="rm-receipt-share" class="rm-receipt-share" hidden aria-label="Compartilhar pelo WhatsApp">
+       <div class="rm-receipt-share-fields">
+        <label>WhatsApp do cliente<input class="entrada" name="phone" type="tel" inputmode="tel" autocomplete="off" value="${esc(order.user?.phone||order.guestPhone||'')}" placeholder="DDD e número" required></label>
+        <label>PDF salvo no dispositivo<input class="entrada" name="pdf" type="file" accept="application/pdf,.pdf"></label>
+       </div>
+       <button type="button" class="btn btn--pequeno btn--contorno" data-share-receipt-file hidden>Compartilhar PDF pelo dispositivo</button>
+     </form>
+     <div data-receipt-paper><p role="status">Carregando comprovante…</p></div>
+   </div>
    <footer class="rm-receipt-controls">
      <div class="rm-receipt-buttons">
        <button type="button" class="btn" data-print-receipt="thermal" disabled>Imprimir térmica (80 mm)</button>
        <button type="button" class="btn btn--contorno" data-print-receipt="a4" disabled>Imprimir A4</button>
        <button type="button" class="btn btn--contorno" data-print-receipt="pdf" disabled>Salvar como PDF</button>
+       <button type="button" class="btn btn--contorno" data-toggle-receipt-share aria-controls="rm-receipt-share" aria-expanded="false">WhatsApp</button>
+       <button type="submit" class="btn btn--contorno" form="rm-receipt-share" hidden>Enviar pelo WhatsApp</button>
      </div>
      <p class="rm-receipt-note">Para obter o PDF, selecione “Salvar como PDF” na janela de impressão.</p>
-     <details class="rm-receipt-share">
-       <summary>Compartilhar pelo WhatsApp</summary>
-       <form>
-         <div class="rm-receipt-share-fields">
-          <label>WhatsApp do cliente<input class="entrada" name="phone" type="tel" inputmode="tel" autocomplete="off" value="${esc(order.user?.phone||order.guestPhone||'')}" placeholder="DDD e número" required></label>
-          <label>PDF salvo no dispositivo<input class="entrada" name="pdf" type="file" accept="application/pdf,.pdf"></label>
-         </div>
-         <button class="btn btn--contorno" type="submit">Enviar pelo WhatsApp</button>
-       </form>
-     </details>
      <p class="rm-receipt-feedback" role="status" aria-live="polite"></p>
    </footer>
  </div>`;
@@ -123,23 +124,40 @@ export function abrirRecibo(order,kind='sale'){
   const paper=scroll.querySelector('.receipt');
   if(paper)printReceipt(paper,button.dataset.printReceipt);
  });
- const shareForm=dialog.querySelector('.rm-receipt-share form');
- shareForm.elements.pdf.addEventListener('change',()=>{
-  feedback.textContent=shareForm.elements.pdf.files[0]?'PDF selecionado. Confira o número antes de compartilhar.':'';
+ const shareForm=dialog.querySelector('#rm-receipt-share'), paper=dialog.querySelector('[data-receipt-paper]');
+ const shareToggle=dialog.querySelector('[data-toggle-receipt-share]');
+ const shareSubmit=dialog.querySelector('button[form="rm-receipt-share"]');
+ shareToggle.addEventListener('click',()=>{
+  const opening=shareForm.hidden;
+  shareForm.hidden=shareSubmit.hidden=!opening;
+  shareToggle.setAttribute('aria-expanded',String(opening));
+  shareToggle.textContent=opening?'Fechar WhatsApp':'WhatsApp';
+  if(opening){scroll.scrollTop=0;shareForm.elements.phone.focus({preventScroll:true});}
+  else feedback.textContent='';
  });
- shareForm.addEventListener('submit',async event=>{
+ const shareFile=shareForm.querySelector('[data-share-receipt-file]');
+ const selectedPdf=()=>{
+  const file=shareForm.elements.pdf.files[0];
+  return file&&(file.type==='application/pdf'||(!file.type&&/\.pdf$/i.test(file.name)))?file:null;
+ };
+ shareForm.elements.pdf.addEventListener('change',()=>{
+  const file=selectedPdf();
+  shareFile.hidden=!(file&&navigator.canShare?.({files:[file]}));
+  feedback.textContent=file?'PDF selecionado. Confira o número antes de compartilhar.':shareForm.elements.pdf.files.length?'Selecione um comprovante em PDF.':'';
+ });
+ shareFile.addEventListener('click',async()=>{
+  const file=selectedPdf();
+  if(!file||!navigator.canShare?.({files:[file]}))return;
+  feedback.textContent='Confira o aplicativo e o destinatário antes de enviar.';
+  try{await navigator.share({files:[file],title:'Comprovante RM Motos'});}
+  catch(error){if(error.name!=='AbortError')feedback.textContent='O compartilhamento não abriu. Anexe o PDF salvo diretamente no WhatsApp.';}
+ });
+ shareForm.addEventListener('submit',event=>{
   event.preventDefault();
-  const form=event.currentTarget, field=form.elements.phone;
+  const field=shareForm.elements.phone;
   const phone=telefoneWhatsApp(field.value);
   if(!phone){feedback.textContent='Informe um número brasileiro com DDD.';field.focus();return;}
-  const file=form.elements.pdf.files[0];
   const chat='https://wa.me/'+phone;
-  if(file&&file.type&&file.type!=='application/pdf'){feedback.textContent='Selecione um comprovante em PDF.';return;}
-  if(file&&navigator.canShare?.({files:[file]})){
-   feedback.textContent='Escolha WhatsApp e confira o destinatário antes de enviar.';
-   try{await navigator.share({files:[file],title:'Comprovante RM Motos'});return;}
-   catch(error){if(error.name==='AbortError')return;}
-  }
   feedback.textContent='Anexe o PDF salvo no WhatsApp e confira o destinatário antes de enviar.';
   window.open(chat,'_blank','noopener,noreferrer');
  });
@@ -147,9 +165,9 @@ export function abrirRecibo(order,kind='sale'){
  dialog.showModal();
  carregarLoja().then(async()=>{
   if(!dialog.open)return;
-  scroll.innerHTML=reciboHtml(order,kind).replace('class="receipt"','class="receipt rm-receipt-paper"');
+  paper.innerHTML=reciboHtml(order,kind).replace('class="receipt"','class="receipt rm-receipt-paper"');
   const pending=saldoPendente(order)>0;
-  const qrReady=pending&&await inserirQrPix(scroll,order);
+  const qrReady=pending&&await inserirQrPix(paper,order);
   if(!dialog.open)return;
   for(const button of dialog.querySelectorAll('[data-print-receipt]'))button.disabled=pending&&!qrReady;
   if(pending&&!qrReady)feedback.textContent='QR Pix indisponível. Confira as configurações empresariais antes de imprimir a cobrança.';
