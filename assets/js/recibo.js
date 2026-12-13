@@ -20,7 +20,7 @@ export function reciboHtml(o,kind='sale',company=empresaAtual()){
  const paid=o.paymentStatus==='PAID',done=o.status==='COMPLETED'&&o.pickedUpAt;
  const title=kind==='copy'?'SEGUNDA VIA':kind==='payment'&&paid?'COMPROVANTE DE PAGAMENTO':kind==='pickup'&&done?'COMPROVANTE DE RETIRADA':paid?'COMPROVANTE DE VENDA':'COMPROVANTE DE PEDIDO';
  const row=(a,b,cl='')=>`<div class="line ${cl}"><span>${esc(a)}</span><strong>${esc(b)}</strong></div>`;
- const customer=o.user||{};
+ const customer={name:o.user?.name||o.guestName,phone:o.user?.phone||o.guestPhone};
  const balance=saldoPendente(o);
  const pix=balance>0?`<section class="pix-payment" data-pix-qr><b>PAGUE COM PIX</b><div>Escaneie o QR Code abaixo para realizar o pagamento.</div><div class="pix-image"></div><strong class="pix-value">VALOR: ${money(balance)}</strong></section>`:'';
  const demo=(o.orderNumber?.startsWith('DEMO-')||globalThis.location?.hostname==='127.0.0.1')?'<div class="demo-warning">DEMONSTRAÇÃO — QR DE TESTE; NÃO UTILIZAR PARA PAGAMENTO.</div>':'';
@@ -30,7 +30,7 @@ export function reciboHtml(o,kind='sale',company=empresaAtual()){
  <div class="cols labels"><b>QTD</b><b>UNITÁRIO</b><b>TOTAL</b></div>
  ${(o.items||[]).map(i=>`<section class="item"><b>${esc(i.nameSnapshot)}</b><div class="cols"><span>${esc(i.quantity)}</span><span>${money(i.unitPriceCents)}</span><strong>${money(i.totalCents)}</strong></div></section>`).join('')}
  <hr>${row('Subtotal',money(o.subtotalCents))}${o.discountCents?row('Desconto','- '+money(o.discountCents)):''}${o.shippingCents?row('Frete',money(o.shippingCents)):''}${row('TOTAL',money(o.totalCents),'emphasis')}<hr>
- ${row('Forma',method[o.paymentMethod]||o.paymentMethod)}${o.counterPayment?.employee?.name?row('Operador',o.counterPayment.employee.name):''}${o.fulfillmentType==='PICKUP'?row('Retirada',done?date(o.pickedUpAt):o.status==='CANCELLED'?'Cancelada':'Aguardando'):''}
+ ${row('Forma',method[o.paymentMethod]||o.paymentMethod)}${o.counterPayment?.employee?.name||o.pickedUpBy?.name?row('Operador',o.counterPayment?.employee?.name||o.pickedUpBy.name):''}${o.fulfillmentType==='PICKUP'?row('Retirada',done?date(o.pickedUpAt):o.status==='CANCELLED'?'Cancelada':'Aguardando'):''}
  ${o.pickupCode&&!done&&o.status!=='CANCELLED'?row('Código de retirada',o.pickupCode):''}
  ${pix}<hr><footer>Obrigado pela preferência!</footer></article>`;
 }
@@ -46,20 +46,113 @@ export async function inserirQrPix(root,o){
   await img.decode();box.querySelector('.pix-value').textContent='VALOR: '+money(result.amountCents);box.querySelector('.pix-image')?.append(img);return true;
  }catch{box.remove();return false;}
 }
-export function abrirRecibo(o,kind='sale',popup){
- const win=popup||window.open('','_blank');if(!win)return alert('Permita a abertura de uma nova janela para visualizar o comprovante.');
- win.document.write('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Comprovante RM MOTOS</title><body><p>Carregando comprovante...</p></body></html>');win.document.close();
- carregarLoja().then(async()=>{
- if(win.closed)return;
- win.document.head.insertAdjacentHTML('beforeend','<style>'+reciboCSS+'</style>');
- const due=saldoPendente(o);
- win.document.body.innerHTML=reciboHtml(o,kind)+`<div class="actions"><button id="print" ${due>0?'disabled':''}>Imprimir / Salvar PDF</button><a id="share" target="_blank" rel="noopener noreferrer">WhatsApp</a><span id="qr-status" role="status"></span></div>`;
- const qrReady=await inserirQrPix(win.document,o);
- if(due>0){win.document.getElementById('print').disabled=!qrReady;if(!qrReady)win.document.getElementById('qr-status').textContent='QR Pix indisponível; confira as configurações empresariais.';}
- win.document.getElementById('print').onclick=()=>{const h=Math.ceil(win.document.querySelector('.receipt').getBoundingClientRect().height/3.78)+12;const s=win.document.createElement('style');s.textContent='@page{size:80mm '+Math.max(100,Math.min(1000,h))+'mm;margin:4mm}';win.document.head.append(s);win.print();s.remove()};
- const text=win.document.querySelector('.receipt').innerText.replace(/^Código de retirada.*$/gm,'');
- win.document.getElementById('share').href='https://wa.me/?text='+encodeURIComponent(text);
- });
+export function reciboAcoes(o){
+ return `<div class="admin-actions"><button class="btn btn--contorno" type="button" data-receipt="sale">${saldoPendente(o)>0?'Gerar cobrança Pix / PDF':'Comprovante / 2ª via'}</button></div>`;
 }
-export function reciboAcoes(o){return '<div class="admin-actions"><button class="btn btn--contorno" type="button" data-receipt="sale">'+(saldoPendente(o)>0?'Gerar cobrança Pix / PDF':'Comprovante / PDF')+'</button><button class="btn btn--contorno" type="button" data-receipt="copy">Segunda via</button>'+(o.paymentStatus==='PAID'?'<button class="btn btn--contorno" type="button" data-receipt="payment">Pagamento</button>':'')+(o.pickedUpAt?'<button class="btn btn--contorno" type="button" data-receipt="pickup">Retirada</button>':'')+'</div>'}
-export function bindRecibos(root,o){root.querySelectorAll('[data-receipt]').forEach(b=>b.addEventListener('click',()=>abrirRecibo(o,b.dataset.receipt)))}
+export function bindRecibos(root,o){
+ root.querySelectorAll('[data-receipt]').forEach(button=>button.addEventListener('click',()=>abrirRecibo(o)));
+}
+
+export function telefoneWhatsApp(value) {
+ const digits=String(value||'').replace(/\D/g,'');
+ if(/^\d{10,11}$/.test(digits))return '55'+digits;
+ return /^55\d{10,11}$/.test(digits)?digits:'';
+}
+
+function printReceipt(paper,mode){
+ const frame=document.createElement('iframe');
+ frame.className='rm-receipt-print';frame.title='Comprovante para impressão';
+ frame.setAttribute('aria-hidden','true');
+ const height=Math.max(100,Math.min(750,Math.ceil(paper.scrollHeight*25.4/96)+12));
+ const format=mode==='thermal'?`@page{size:80mm ${height}mm;margin:4mm}`:'@page{size:A4 portrait;margin:12mm}@media print{.receipt{width:72mm;margin:0 auto}}';
+ frame.srcdoc=`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Comprovante RM Motos</title><style>${reciboCSS}${format}</style><body>${paper.outerHTML}</body></html>`;
+ frame.addEventListener('load',async()=>{
+  const win=frame.contentWindow;
+  try{
+   await Promise.all([...win.document.images].map(img=>img.decode()));
+   win.addEventListener('afterprint',()=>frame.remove(),{once:true});
+   win.focus();win.print();
+  }catch{frame.remove();}
+ },{once:true});
+ document.body.append(frame);
+}
+
+let receiptDialog;
+export function abrirRecibo(order,kind='sale'){
+ if(receiptDialog?.open)receiptDialog.close();
+ const opener=document.activeElement;
+ const dialog=document.createElement('dialog');
+ receiptDialog=dialog;
+ dialog.className='rm-receipt-dialog';
+ dialog.setAttribute('aria-labelledby','rm-receipt-title');
+ dialog.innerHTML=`<div class="rm-receipt-layout">
+   <header class="rm-receipt-header">
+     <div><h2 id="rm-receipt-title">Comprovante / 2ª via</h2><p>Pedido ${esc(order.orderNumber)} <span class="admin-tag">${esc(order.status==='CANCELLED'?'CANCELADO':status[order.paymentStatus]||order.paymentStatus)}</span></p></div>
+     <button type="button" class="btn btn--contorno rm-receipt-close" aria-label="Fechar comprovante" autofocus>×</button>
+   </header>
+   <div class="rm-receipt-scroll" aria-label="Visualização do comprovante"><p role="status">Carregando comprovante…</p></div>
+   <footer class="rm-receipt-controls">
+     <div class="rm-receipt-buttons">
+       <button type="button" class="btn" data-print-receipt="thermal" disabled>Imprimir térmica (80 mm)</button>
+       <button type="button" class="btn btn--contorno" data-print-receipt="a4" disabled>Imprimir A4</button>
+       <button type="button" class="btn btn--contorno" data-print-receipt="pdf" disabled>Salvar como PDF</button>
+     </div>
+     <p class="rm-receipt-note">Para obter o PDF, selecione “Salvar como PDF” na janela de impressão.</p>
+     <details class="rm-receipt-share">
+       <summary>Compartilhar pelo WhatsApp</summary>
+       <form>
+         <div class="rm-receipt-share-fields">
+          <label>WhatsApp do cliente<input class="entrada" name="phone" type="tel" inputmode="tel" autocomplete="off" value="${esc(order.user?.phone||order.guestPhone||'')}" placeholder="DDD e número" required></label>
+          <label>PDF salvo no dispositivo<input class="entrada" name="pdf" type="file" accept="application/pdf,.pdf"></label>
+         </div>
+         <button class="btn btn--contorno" type="submit">Enviar pelo WhatsApp</button>
+       </form>
+     </details>
+     <p class="rm-receipt-feedback" role="status" aria-live="polite"></p>
+   </footer>
+ </div>`;
+ const scroll=dialog.querySelector('.rm-receipt-scroll'), feedback=dialog.querySelector('.rm-receipt-feedback');
+ dialog.querySelector('.rm-receipt-close').onclick=()=>dialog.close();
+ dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
+ dialog.addEventListener('close',()=>{
+  dialog.remove();
+  if(receiptDialog===dialog)receiptDialog=null;
+  if(opener?.isConnected&&!opener.disabled)opener.focus({preventScroll:true});
+ },{once:true});
+ dialog.querySelectorAll('[data-print-receipt]').forEach(button=>button.onclick=()=>{
+  const paper=scroll.querySelector('.receipt');
+  if(paper)printReceipt(paper,button.dataset.printReceipt);
+ });
+ const shareForm=dialog.querySelector('.rm-receipt-share form');
+ shareForm.elements.pdf.addEventListener('change',()=>{
+  feedback.textContent=shareForm.elements.pdf.files[0]?'PDF selecionado. Confira o número antes de compartilhar.':'';
+ });
+ shareForm.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const form=event.currentTarget, field=form.elements.phone;
+  const phone=telefoneWhatsApp(field.value);
+  if(!phone){feedback.textContent='Informe um número brasileiro com DDD.';field.focus();return;}
+  const file=form.elements.pdf.files[0];
+  const chat='https://wa.me/'+phone;
+  if(file&&file.type&&file.type!=='application/pdf'){feedback.textContent='Selecione um comprovante em PDF.';return;}
+  if(file&&navigator.canShare?.({files:[file]})){
+   feedback.textContent='Escolha WhatsApp e confira o destinatário antes de enviar.';
+   try{await navigator.share({files:[file],title:'Comprovante RM Motos'});return;}
+   catch(error){if(error.name==='AbortError')return;}
+  }
+  feedback.textContent='Anexe o PDF salvo no WhatsApp e confira o destinatário antes de enviar.';
+  window.open(chat,'_blank','noopener,noreferrer');
+ });
+ document.body.append(dialog);
+ dialog.showModal();
+ carregarLoja().then(async()=>{
+  if(!dialog.open)return;
+  scroll.innerHTML=reciboHtml(order,kind).replace('class="receipt"','class="receipt rm-receipt-paper"');
+  const pending=saldoPendente(order)>0;
+  const qrReady=pending&&await inserirQrPix(scroll,order);
+  if(!dialog.open)return;
+  for(const button of dialog.querySelectorAll('[data-print-receipt]'))button.disabled=pending&&!qrReady;
+  if(pending&&!qrReady)feedback.textContent='QR Pix indisponível. Confira as configurações empresariais antes de imprimir a cobrança.';
+ });
+ return dialog;
+}

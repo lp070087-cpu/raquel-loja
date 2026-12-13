@@ -338,7 +338,7 @@ export async function montarGestao(root,section,refresh,account) {
     }
     if(section==='pagamentos') {
       const data=await api(caminhoLista('/admin/payments','admin-payments')),{payments}=data;
-      mount(root,`<p class="admin-section-note">Pagamentos presenciais confirmados. Esta tela não executa estornos nem cobranças online.</p>${cardsPagamentos(payments)}`);controlesLista(root,'admin-payments',payments,data,refresh);root.querySelectorAll('[data-payment-receipt]').forEach(b=>b.onclick=async()=>{try{const {order}=await api('/admin/orders/'+encodeURIComponent(b.dataset.paymentReceipt));abrirRecibo(order,'payment')}catch(error){avisar(error.message)}});return;
+      mount(root,`<p class="admin-section-note">Pagamentos presenciais confirmados. Esta tela não executa estornos nem cobranças online.</p>${cardsPagamentos(payments)}`);controlesLista(root,'admin-payments',payments,data,refresh);bindOrderPrint(root);return;
     }
     if(section==='relatorios') {
       const {summary,statuses,payments,topProducts,notice}=await api('/admin/reports');
@@ -405,14 +405,15 @@ function orderCards(orders){
 }
 function bindOrderPrint(root){
   root.addEventListener('click',async e=>{
-    const btn=e.target.closest('[data-print-order],[data-charge-order]');if(!btn)return;
-    const win=window.open('','_blank');
-    if(!win){avisar('Permita a abertura da janela de impressão.','erro');return;}
+    const btn=e.target.closest('[data-print-order],[data-charge-order],[data-payment-receipt]');if(!btn||btn.disabled)return;
+    btn.disabled=true;
     try{
-      const {order}=await api('/admin/orders/'+encodeURIComponent(btn.dataset.printOrder||btn.dataset.chargeOrder));
+      const {order}=await api('/admin/orders/'+encodeURIComponent(btn.dataset.printOrder||btn.dataset.chargeOrder||btn.dataset.paymentReceipt));
       if(btn.dataset.chargeOrder&&!saldoPendente(order))throw new Error('Este pedido não possui saldo pendente.');
-      abrirRecibo(order,'sale',win);
-    }catch(error){win.close();avisar(error.message,'erro');}
+      btn.disabled=false;
+      abrirRecibo(order,btn.dataset.paymentReceipt?'payment':'sale');
+    }catch(error){avisar(error.message,'erro');}
+    finally{btn.disabled=false;}
   });
 }
 function bindOrders(root,refresh) {

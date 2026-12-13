@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { esc, moeda, icone } from './utils.js';
 import { montarAtendimento } from './admin-atendimento.js';
 import {carregamentoPainel} from './admin-carregamento.js';
+import {abrirRecibo} from './recibo.js';
 
 const listStates = new Map();
 export function estadoLista(key) {
@@ -50,8 +51,9 @@ export function tabelaPedidos(orders,actions=false) {
 }
 export function tabelaHistorico(events) {
   const actions={PAYMENT:'Pagamento recebido',PICKUP:'Produtos entregues',CANCEL:'Pedido cancelado',COUNTER_PAYMENT:'Pagamento recebido',ORDER_CANCELLED:'Pedido cancelado',ORDER_PICKED_UP:'Produtos entregues',PICKED_UP:'Produtos entregues',CANCELLED_STOCK_RETURNED:'Cancelado e estoque devolvido',PREPARATION_STATUS:'Etapa de preparação atualizada'};
-  return tabelaEquipe(['Data','Pedido','Operação','Responsável','Observação'],events.map(event=>[
+  return tabelaEquipe(['Data','Pedido','Operação','Responsável','Observação','Comprovante'],events.map(event=>[
     dataEquipe(event.createdAt),esc(event.order?.orderNumber||event.orderNumber||event.orderId||'—'),esc(actions[event.action||event.type]||event.action||event.type||'Operação registrada'),esc(event.employee?.name||event.actor?.name||event.employeeId||'Equipe'),esc(event.reason||event.details?.reason||'—'),
+    event.order?.id&&['COUNTER_PAYMENT','PICKED_UP'].includes(event.type)?`<button type="button" class="btn btn--pequeno btn--contorno" data-staff-receipt="${esc(event.order.id)}">Comprovante / 2ª via</button>`:'—',
   ]));
 }
 export async function montarFuncionario(root,section,refresh,user) {
@@ -69,7 +71,16 @@ export async function montarFuncionario(root,section,refresh,user) {
     }
     if(section==='historico') {
       const data=await api(caminhoLista('/staff/history','staff-history')),{events}=data;
-      root.innerHTML=`<p class="texto-2">Operações registradas no servidor com a sua identificação.</p>${tabelaHistorico(events)}`;
+      root.innerHTML=`<p class="texto-2">Operações registradas no servidor com a sua identificação.</p><p role="status" data-receipt-status></p>${tabelaHistorico(events)}`;
+      for(const button of root.querySelectorAll('[data-staff-receipt]'))button.onclick=async()=>{
+        button.disabled=true;
+        try{
+          const {order}=await api('/staff/receipts/'+encodeURIComponent(button.dataset.staffReceipt));
+          button.disabled=false;
+          abrirRecibo(order);
+        }catch(error){root.querySelector('[data-receipt-status]').textContent=error.message;}
+        finally{button.disabled=false;}
+      };
       controlesLista(root,'staff-history',events,data,()=>montarFuncionario(root,section));
     } else {
       const key=section==='retiradas'?'staff-pickups':'staff-orders';

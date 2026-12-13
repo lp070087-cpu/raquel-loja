@@ -30,7 +30,7 @@ export function registerCounter(app:FastifyInstance,db:PrismaClient,auth:(r:any)
      const identifier=input.identifier||reservation?.orderId;
      if(!identifier)return {error:404,code:'NOT_FOUND'};
      const r=await locked(tx,identifier,input.code);if(!r.order)return r;
-     const o=await tx.order.findUniqueOrThrow({where:{id:r.order.id},include:{items:true,counterPayment:true,events:{orderBy:{createdAt:'asc'}},user:{select:{name:true,email:true}}}});
+     const o=await tx.order.findUniqueOrThrow({where:{id:r.order.id},include:{items:true,counterPayment:{include:{employee:{select:{name:true}}}},events:{orderBy:{createdAt:'asc'}},user:{select:{name:true,email:true,phone:true}}}});
      const {pickupCodeHash,pickupCodeEncrypted,pickupAttempts,pickupLockedUntil,guestHash,idempotencyKey,...safe}=o;
      return {order:{...safe,user:safe.user||{name:safe.guestName}}};
    },{timeout:15000});return checked(result);

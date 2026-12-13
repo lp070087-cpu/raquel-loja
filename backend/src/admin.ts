@@ -868,4 +868,27 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
                 }, orderBy: { createdAt: 'desc' }, take: p.take, skip: p.skip
             }) };
     });
+    app.get('/api/staff/receipts/:id', async req => {
+        const operator = await staff(req);
+        const order = await db.order.findFirst({
+            where: {
+                id: id(req), fulfillmentType: 'PICKUP', paymentStatus: 'PAID',
+                ...(operator.user.role === 'STAFF' ? {
+                    OR: [{ pickedUpById: operator.userId }, { counterPayment: { employeeId: operator.userId } }]
+                } : {})
+            },
+            select: {
+                orderNumber: true, status: true, paymentStatus: true, paymentMethod: true,
+                subtotalCents: true, discountCents: true, shippingCents: true, totalCents: true,
+                createdAt: true, pickedUpAt: true, fulfillmentType: true, guestName: true, guestPhone: true,
+                user: { select: { name: true, phone: true } },
+                pickedUpBy: { select: { name: true } },
+                items: { select: { nameSnapshot: true, quantity: true, unitPriceCents: true, totalCents: true } },
+                events: { where: { type: 'CREATED_STOCK_RESERVED' }, select: { type: true, details: true }, take: 1 },
+                counterPayment: { select: { createdAt: true, employee: { select: { name: true } } } }
+            }
+        });
+        if (!order) throw new ApiError(404, 'NOT_FOUND', 'Comprovante não encontrado.');
+        return { order };
+    });
 }
