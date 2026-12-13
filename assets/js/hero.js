@@ -23,26 +23,35 @@
 import { PRODUTOS, IMAGENS_BANNER } from './dados.js';
 import { icone, moeda, embaralhar, esc } from './utils.js';
 
-// O banner usa a seleção editorial original, mesmo com fixtures no catálogo testing.
-const produtosDoBanner = new Set(PRODUTOS.map((produto) => produto.id));
+
+// Seleção editorial do carrossel original. Imagens, preço e disponibilidade vêm do catálogo carregado.
+const produtosDoBanner=new Set([
+  'oleo-motul-7100-10w40', 'oleo-mobil-super-5w30', 'oleo-motul-20w50',
+  'oleo-lubrax-10w40', 'oleo-mobil-20w50', 'filtro-oleo-tecfil',
+  'pastilha-cobreq-cg160', 'pastilha-cobreq-traseira', 'disco-freio-cg160',
+  'disco-freio-xre300', 'kit-transmissao-cg160', 'corrente-sem-retentor',
+  'pneu-90-90-18', 'pneu-par-cg160', 'pneu-110-90-17',
+  'pneu-trilha-120-80-18', 'pneu-trilha-dianteiro', 'capacete-ls2-fechado',
+  'capacete-esportivo-vermelho', 'capacete-asx-preto', 'capacete-off-road',
+  'capa-chuva-piloto', 'capa-chuva-conjunto',
+]);
 
 export const INTERVALO_MS = 4200;
 const PAUSA_APOS_MS = 40000;
 
 /* ---------------------------------------------------------------- HTML ---- */
-export function htmlHero() {
+export function htmlHero({loading=false}={}) {
   /* Prioriza as imagens do banner (produto + splash). Completa com fotos de
      produto se faltar, para o palco nunca ficar com 1 item — com 1 item não
      existe troca, e a troca é o ponto desta seção. */
-  const porImagem = new Map();
-  PRODUTOS.forEach((p) => { if (Number(p.estoque) > 0 && produtosDoBanner.has(p.id) && IMAGENS_BANNER.indexOf(p.foto) !== -1) porImagem.set(p.foto, p); });
-
-  let escolhidos = IMAGENS_BANNER.map((f) => porImagem.get(f)).filter(Boolean);
-  if (escolhidos.length < 4) {
-    const extras = PRODUTOS.filter((p) => produtosDoBanner.has(p.id) && escolhidos.indexOf(p) === -1 && Number(p.estoque) > 0);
-    escolhidos = escolhidos.concat(embaralhar(extras));
+  const disponiveis=loading?[]:PRODUTOS.filter(p=>Number(p.estoque)>0&&p.foto&&produtosDoBanner.has(p.id));
+  const porImagem=new Map(disponiveis.map(p=>[p.foto,p]));
+  let escolhidos=IMAGENS_BANNER.map(foto=>porImagem.get(foto)).filter(Boolean);
+  if(escolhidos.length<4){
+    const extras=disponiveis.filter(p=>!escolhidos.includes(p));
+    escolhidos=escolhidos.concat(embaralhar(extras));
   }
-  escolhidos = escolhidos.slice(0, 6);
+  escolhidos=escolhidos.slice(0,6);
 
   const itens = escolhidos.map((p, i) => `
     <div class="palco__item${i === 0 ? ' palco__item--ativo' : ''}" data-indice="${i}"
@@ -55,7 +64,7 @@ export function htmlHero() {
             aria-current="${i === 0 ? 'true' : 'false'}"
             aria-label="Ver ${esc(p.nome)}"></button>`).join('');
 
-  const primeiro = escolhidos[0];
+  const primeiro = loading ? null : escolhidos[0];
 
   return `
 <section class="hero" aria-labelledby="titulo-hero">
@@ -128,7 +137,7 @@ export function htmlHero() {
 
           <div class="palco__pontos" role="tablist" aria-label="Escolher produto em destaque">${pontos}</div>
         </div>
-      </div>` : ''}
+      </div>` : `<div class="palco palco--hero rm-hero-placeholder" aria-label="${loading?'Carregando produtos':'Produtos em destaque indisponíveis'}"><div class="palco__palco"><span class="palco__area-amarela"></span><div class="palco__card"></div></div><div class="palco__info">${loading?'Carregando destaques…':'Veja a disponibilidade no catálogo.'}</div></div>`}
 
     </div>
   </div>
@@ -186,7 +195,7 @@ export function ligarHero() {
   }
 
   function tocar() {
-    if (reduzido || parado) return;
+    if (reduzido || parado || itens.length < 2) return;
     parar();
     timer = setInterval(() => {
       if (Date.now() - ultimaInteracao > PAUSA_APOS_MS) { parar(); parado = true; return; }

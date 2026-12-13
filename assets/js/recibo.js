@@ -46,8 +46,8 @@ export async function inserirQrPix(root,o){
   await img.decode();box.querySelector('.pix-value').textContent='VALOR: '+money(result.amountCents);box.querySelector('.pix-image')?.append(img);return true;
  }catch{box.remove();return false;}
 }
-export function abrirRecibo(o,kind='sale'){
- const win=window.open('','_blank');if(!win)return alert('Permita a abertura de uma nova janela para visualizar o comprovante.');
+export function abrirRecibo(o,kind='sale',popup){
+ const win=popup||window.open('','_blank');if(!win)return alert('Permita a abertura de uma nova janela para visualizar o comprovante.');
  win.document.write('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Comprovante RM MOTOS</title><body><p>Carregando comprovante...</p></body></html>');win.document.close();
  carregarLoja().then(async()=>{
  if(win.closed)return;

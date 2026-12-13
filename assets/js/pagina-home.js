@@ -27,7 +27,15 @@ export function montarHome() {
 
   /* ----------------------------------------------------------- 1. hero --- */
   const alvoHero = document.getElementById('hero');
-  if (alvoHero) { alvoHero.innerHTML = htmlHero(); ligarHero(); }
+  if (alvoHero) {
+    const placeholder=alvoHero.querySelector('.rm-hero-placeholder');
+    if(placeholder){
+      const template=document.createElement('template');
+      template.innerHTML=htmlHero();
+      placeholder.replaceWith(template.content.querySelector('.palco'));
+    }else alvoHero.innerHTML=htmlHero();
+    ligarHero();
+  }
 
   /* --------------------------------------------------- 2. faixa marcas --- */
   const alvoMarcas = document.getElementById('faixa-marcas');

@@ -39,15 +39,17 @@ export async function montarPainel(role) {
   aplicarMarca(document.querySelector('.admin__marca'), LOJA.nome);
   carregarLoja().then(() => aplicarMarca(document.querySelector('.admin__marca'), LOJA.nome));
   document.querySelector('.admin__usuario .forte').textContent = user.name;
-  document.querySelector('.admin__usuario .micro').textContent = role === 'ADMIN' ? 'Administradora · sessão individual' : 'Funcionário · sessão individual';
+  document.querySelector('.admin__usuario .micro').textContent = role === 'ADMIN' ? 'Administrador' : 'Funcionário';
   const avatar = document.querySelector('.admin__usuario .avaliacao__avatar');
-  if (avatar) avatar.textContent = user.name.trim().slice(0,2).toUpperCase();
+  if (avatar) avatar.textContent = user.name.trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase();
   document.querySelector('.admin__rodape').prepend(document.querySelector('.admin__usuario'));
   if(role==='STAFF'){
     const switchButton=document.createElement('button');switchButton.type='button';switchButton.className='link-simples';switchButton.textContent='Trocar atendente';
     document.querySelector('.admin__usuario').append(switchButton);
     switchButton.addEventListener('click',async()=>{switchButton.disabled=true;try{await api('/auth/logout',{method:'POST'});location.replace('login.html?modo=balcao');}catch(error){switchButton.disabled=false;content.prepend(Object.assign(document.createElement('p'),{textContent:error.message,role:'alert'}));}});
   }
+  const storefront = document.querySelector('.admin__rodape a[href="../index.html"]');
+  if(storefront){storefront.classList.add('rm-store-link');storefront.innerHTML=icone('loja',19)+' Voltar para a loja';}
   const menu = role === 'ADMIN' ? adminMenu : staffMenu;
   const nav = document.getElementById('menu-admin');
   nav.innerHTML = menu.map(([id,title,icon]) => `<a class="admin__menu-item" href="#${id}" data-secao="${id}" aria-label="${title}">${icone(icon,18)}<span class="admin__menu-rotulo">${title}</span></a>`).join('');

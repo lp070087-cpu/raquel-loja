@@ -6,6 +6,8 @@
 <title>RM MOTOS — Peças e acessórios para sua moto</title>
 <meta name="description" content="Encontre a peça certa para a sua moto por marca, modelo, versão e ano. Óleo, filtro, freio, transmissão, pneu, capacete e acessórios. Retire na loja ou receba em casa.">
 <meta name="theme-color" content="#FFD400">
+<link rel="preload" href="assets/fontes/poppins-700.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="assets/fontes/poppins-400.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="assets/css/tokens.css">
 <link rel="stylesheet" href="assets/css/app.css">
 <link rel="stylesheet" href="assets/css/art.css">
@@ -15,7 +17,7 @@
 <script type="module" src="/assets/js/pwa.js"></script>
 <link rel="stylesheet" href="assets/css/operacoes.css">
 </head>
-<body data-pagina="inicio" data-raiz=".">
+<body data-home-loading data-pagina="inicio" data-raiz=".">
 
 <div id="topo"></div>
 
@@ -172,12 +174,20 @@
   import { carregarCatalogo } from './assets/js/catalogo-api.js';
   import { inicializarComercio } from './assets/js/carrinho.js';
 
-  await montarShell({ pagina: 'inicio', raiz: '.' });
-  await carregarCatalogo();
-  await inicializarComercio().catch(() => false);
-  montarHome();
-  atualizarContadorCarrinho();
-  ligarMapas();
+  import { htmlHero } from './assets/js/hero.js';
+  document.getElementById('hero').innerHTML=htmlHero({loading:true});
+  try {
+    await Promise.all([
+      montarShell({ pagina: 'inicio', raiz: '.' }),
+      carregarCatalogo(),
+      inicializarComercio().catch(() => false),
+    ]);
+    montarHome();
+    atualizarContadorCarrinho();
+    ligarMapas();
+  } finally {
+    document.body.removeAttribute('data-home-loading');
+  }
 </script>
 
 </body>

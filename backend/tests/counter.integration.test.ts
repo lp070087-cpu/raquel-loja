@@ -118,8 +118,8 @@ describe.skipIf(process.env.RUN_DATABASE_INTEGRATION!=='true')('Real counter pay
    const customer=await client('a',a.id), operator=await client('staff',staff.id), manager=await client('recovery-admin',owner.id);
    const read=(await customer.req('GET','/orders/'+prior.id)).json().order;
    expect(read).toMatchObject({pickupCode:null,pickupRecoveryRequired:true,totalCents:old.totalCents});
-   expect((await operator.req('POST','/staff/orders/lookup',{code:prior.pickupCode})).statusCode).toBe(400);
-   expect((await operator.req('POST','/staff/orders/lookup',{code:prior.pickupCode,identifier:prior.orderNumber})).json().error).toBe('PICKUP_RECOVERY_REQUIRED');
+   expect((await operator.req('POST','/staff/orders/lookup',{code:prior.pickupCode})).statusCode).toBe(404);
+   expect((await manager.req('POST','/staff/orders/lookup',{code:prior.pickupCode,identifier:prior.orderNumber})).json().error).toBe('PICKUP_RECOVERY_REQUIRED');
    const endpoint='/admin/orders/'+prior.id+'/reissue-pickup';
    const proof={currentPassword:'controlled-counter-password-123',verifiedInPerson:true,reference:'TEST-001'};
    expect((await operator.req('POST',endpoint,proof)).statusCode).toBe(403);
@@ -131,9 +131,12 @@ describe.skipIf(process.env.RUN_DATABASE_INTEGRATION!=='true')('Real counter pay
    expect((await manager.req('POST',endpoint,proof)).statusCode).toBe(409);
    const after=(await customer.req('GET','/orders/'+prior.id)).json().order;
    expect(after).toMatchObject({pickupCode,pickupRecoveryRequired:false,totalCents:old.totalCents,paymentStatus:old.paymentStatus,status:old.status});
-   expect((await operator.req('POST','/staff/orders/lookup',{code:pickupCode,identifier:prior.orderNumber})).statusCode).toBe(200);
+   expect((await operator.req('POST','/staff/orders/lookup',{code:pickupCode})).statusCode).toBe(200);
    const fresh=await order(customer);
-   expect((await operator.req('POST','/staff/orders/lookup',{code:fresh.pickupCode,identifier:fresh.orderNumber})).statusCode).toBe(200);
+   expect((await operator.req('POST','/staff/orders/lookup',{code:fresh.pickupCode})).statusCode).toBe(200);
+   const payload={code:fresh.pickupCode,method:'CASH',receivedAndDelivered:true};
+   expect((await operator.req('POST','/staff/orders/'+fresh.id+'/complete',payload)).json().error).toBe('RECIPIENT_CONFIRMATION_REQUIRED');
+   expect((await operator.req('POST','/staff/orders/'+fresh.id+'/complete',{...payload,recipientConfirmed:true})).statusCode).toBe(200);
    expect(await db.orderEvent.count({where:{orderId:prior.id,actorId:owner.id,type:'PICKUP_CODE_REISSUED_AFTER_SECRET_LOSS'}})).toBe(1);
    expect((await db.pickupCodeReservation.findUniqueOrThrow({where:{codeHash:old.pickupCodeHash!}})).consumedAt).not.toBeNull();
  });

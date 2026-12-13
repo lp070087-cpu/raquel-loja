@@ -20,10 +20,10 @@ export function registerCounter(app:FastifyInstance,db:PrismaClient,auth:(r:any)
    return {order:o};
  }
  function checked(result:any){if(result.code==='PICKUP_RECOVERY_REQUIRED')throw new ApiError(409,result.code,'Retirada bloqueada. A administração deve verificar o titular presencialmente.');if(result.error)throw new ApiError(result.error,result.code,'Confira pedido, código e situação do atendimento.');return result;}
- app.get('/api/staff/pickup-options',async req=>{await staff(req);return {requireOrderNumber:recovery};});
+ app.get('/api/staff/pickup-options',async req=>{await staff(req);return {confirmRecipient:recovery};});
  app.post('/api/staff/orders/lookup',limited,async req=>{
-   await staff(req);const input=z.object({identifier:z.string().trim().min(1).max(100).optional(),code:codeInput}).strict().parse(req.body);
-   if(recovery&&!input.identifier)throw new ApiError(400,'ORDER_IDENTIFIER_REQUIRED','Informe o número do pedido e o código de retirada.');
+   const operator=await staff(req);const input=z.object({identifier:z.string().trim().min(1).max(100).optional(),code:codeInput}).strict().parse(req.body);
+   if(recovery&&input.identifier&&operator.user.role!=='ADMIN')throw new ApiError(403,'FORBIDDEN','A busca excepcional é administrativa.');
    const result=await db.$transaction(async tx=>{
      // The reserved HMAC is unique across orders; never search by plaintext code.
      const reservation=input.identifier?null:await tx.pickupCodeReservation.findUnique({where:{codeHash:pickupHash(input.code,secret)},select:{orderId:true}});
@@ -36,7 +36,8 @@ export function registerCounter(app:FastifyInstance,db:PrismaClient,auth:(r:any)
    },{timeout:15000});return checked(result);
  });
  app.post('/api/staff/orders/:id/payment',limited,async req=>{
-   const s=await staff(req);const input=z.object({code:codeInput,method:z.enum(['CASH','PIX','CARD'])}).strict().parse(req.body);
+   const s=await staff(req);const input=z.object({code:codeInput,method:z.enum(['CASH','PIX','CARD']),recipientConfirmed:z.literal(true).optional()}).strict().parse(req.body);
+   if(recovery&&!input.recipientConfirmed)throw new ApiError(400,'RECIPIENT_CONFIRMATION_REQUIRED','Confira o cliente e os itens antes de alterar este atendimento.');
    const id=z.string().min(1).max(100).parse((req.params as any).id);
    const result=await db.$transaction(async tx=>{
      const r=await locked(tx,id,input.code);if(!r.order)return r;const o=r.order;
@@ -50,7 +51,8 @@ export function registerCounter(app:FastifyInstance,db:PrismaClient,auth:(r:any)
  });
  app.post('/api/staff/orders/:id/complete',limited,async req=>{
    const s=await staff(req);
-   const input=z.object({code:codeInput,method:z.enum(['CASH','PIX','CARD']).optional(),receivedAndDelivered:z.literal(true)}).strict().parse(req.body);
+   const input=z.object({code:codeInput,method:z.enum(['CASH','PIX','CARD']).optional(),receivedAndDelivered:z.literal(true),recipientConfirmed:z.literal(true).optional()}).strict().parse(req.body);
+   if(recovery&&!input.recipientConfirmed)throw new ApiError(400,'RECIPIENT_CONFIRMATION_REQUIRED','Confira no balcão o titular e o pedido antes de entregar.');
    const id=z.string().min(1).max(100).parse((req.params as any).id);
    const result=await db.$transaction(async tx=>{
      const r=await locked(tx,id,input.code);if(!r.order)return r;const o=r.order;
@@ -70,7 +72,8 @@ export function registerCounter(app:FastifyInstance,db:PrismaClient,auth:(r:any)
    },{timeout:15000});return checked(result);
  });
  app.post('/api/staff/orders/:id/cancel',limited,async req=>{
-   const s=await staff(req);const input=z.object({code:codeInput,reason:z.string().trim().min(3).max(300)}).strict().parse(req.body);
+   const s=await staff(req);const input=z.object({code:codeInput,reason:z.string().trim().min(3).max(300),recipientConfirmed:z.literal(true).optional()}).strict().parse(req.body);
+   if(recovery&&!input.recipientConfirmed)throw new ApiError(400,'RECIPIENT_CONFIRMATION_REQUIRED','Confira o cliente e os itens antes de alterar este atendimento.');
    const id=z.string().min(1).max(100).parse((req.params as any).id);
    const result=await db.$transaction(async tx=>{
      const r=await locked(tx,id,input.code);if(!r.order)return r;const o=r.order;

@@ -1,5 +1,5 @@
 import {api} from './api.js';
-import {esc} from './utils.js';
+import {esc,icone} from './utils.js';
 
 export async function montarAcessosBalcao(root,employees){
   const box=document.createElement('section');box.className='admin-summary-panel admin-counter-access';root.querySelector('[data-list]').append(box);
@@ -7,7 +7,7 @@ export async function montarAcessosBalcao(root,employees){
     box.innerHTML='<p role="status">Consultando os acessos do balcão…</p>';
     try{
       const {terminals}=await api('/admin/terminals');
-      box.innerHTML=`<h2>Acesso rápido do balcão</h2><p class="admin-section-note">Autorize cada computador da loja. Depois, o funcionário escolhe seu nome e digita o PIN individual. A senha da administração continua separada.</p><button type="button" class="btn btn--pequeno" data-enroll-terminal>Autorizar este computador</button><div class="admin-counter-people">${employees.filter(e=>e.role==='STAFF').map(e=>`<div><strong>${esc(e.name)}</strong><button class="btn btn--pequeno btn--contorno" data-set-pin="${esc(e.id)}">Definir PIN</button><button class="link-simples" data-remove-pin="${esc(e.id)}">Desativar PIN</button></div>`).join('')||'<p class="texto-2">Libere um funcionário para configurar o PIN.</p>'}</div><h3>Computadores autorizados</h3><div class="admin-counter-people">${terminals.map(t=>`<div><span>${esc(t.name)}<small>${t.revokedAt?'Revogado':`Válido até ${esc(new Date(t.expiresAt).toLocaleDateString('pt-BR'))}`}</small></span>${!t.revokedAt?`<button class="btn btn--pequeno btn--contorno" data-revoke-terminal="${esc(t.id)}">Revogar acesso</button>`:''}</div>`).join('')||'<p class="texto-2">Nenhum computador autorizado.</p>'}</div><div data-counter-editor></div>`;
+      box.innerHTML=`<div class="rm-queue-heading"><h2>${icone('computador',20)} Acesso rápido do balcão</h2></div><p class="admin-section-note">Autorize este computador para a equipe entrar com o PIN individual.</p><button type="button" class="btn btn--pequeno" data-enroll-terminal>Autorizar este computador</button><div class="admin-counter-people">${employees.filter(e=>e.role==='STAFF').map(e=>`<div><strong>${esc(e.name)}</strong><button class="btn btn--pequeno btn--contorno" data-set-pin="${esc(e.id)}">Definir PIN</button><button class="link-simples" data-remove-pin="${esc(e.id)}">Desativar PIN</button></div>`).join('')||'<p class="texto-2">Libere um funcionário para configurar o PIN.</p>'}</div><h3>Computadores autorizados</h3><div class="admin-counter-people">${terminals.map(t=>`<div><span>${esc(t.name)}<small>${t.revokedAt?'Revogado':Date.parse(t.expiresAt)<=Date.now()?'Expirado':`Autorizado até ${esc(new Date(t.expiresAt).toLocaleDateString('pt-BR'))}`}</small></span>${!t.revokedAt&&Date.parse(t.expiresAt)>Date.now()?`<button class="btn btn--pequeno btn--contorno" data-revoke-terminal="${esc(t.id)}">Revogar acesso</button>`:''}</div>`).join('')||'<p class="texto-2">Nenhum computador autorizado.</p>'}</div><div data-counter-editor></div>`;
     }catch(error){box.innerHTML=`<p role="alert">${esc(error.message)}</p>`;}
   }
   box.addEventListener('click',event=>{

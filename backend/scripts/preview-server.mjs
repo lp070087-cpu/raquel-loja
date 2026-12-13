@@ -9,6 +9,6 @@ const db=new PrismaClient({datasourceUrl:'postgresql://postgres:'+key+'@127.0.0.
 await db.$connect()
 if(await db.user.count({where:{NOT:{email:{endsWith:'@exemplo.test'}}}}))throw Error('Banco de demonstração incompatível')
 const frontendUrl='http://127.0.0.1:8000'
-const app=await buildApp(db,{origins:[frontendUrl],frontendUrl,production:false,secret:key+'local'})
+const app=await buildApp(db,{origins:[frontendUrl,'http://127.0.0.1:8011','http://127.0.0.1:8012'],frontendUrl,production:false,secret:key+'local',pickupRecovery:process.env.RM_PREVIEW_RECOVERY==='1'})
 app.get('/api/local-demo',async()=>({isolated:true}))
 await app.listen({host:'127.0.0.1',port:3001})

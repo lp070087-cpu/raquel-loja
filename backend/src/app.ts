@@ -329,6 +329,14 @@ export async function buildApp(db: PrismaClient, config: Config) {
                 ...x, current: x.id === s.id
             })) };
     });
+    app.delete('/api/sessions/others', async req => {
+        const s = await auth(req);
+        const result=await db.session.updateMany({
+            where:{userId:s.userId,id:{not:s.id},revokedAt:null,expiresAt:{gt:new Date()}},
+            data:{revokedAt:new Date()},
+        });
+        return {closed:result.count};
+    });
     app.delete('/api/sessions/:id', async (req) => {
         const s = await auth(req);
         await db.session.updateMany({
@@ -662,7 +670,8 @@ export async function buildApp(db: PrismaClient, config: Config) {
     app.post('/api/staff/orders/:id/pickup', {config:{rateLimit:{max:10,timeWindow:'15 minutes',keyGenerator:(req:any)=>`${req.ip}:${req.params.id}`}}}, async(req) => {
         const session=await auth(req);
         if(!['STAFF','ADMIN'].includes(session.user.role)) throw new ApiError(403,'FORBIDDEN','Acesso restrito à equipe da loja.');
-        const {code}=z.object({code:z.string().regex(/^\d{5}$/)}).strict().parse(req.body);
+        const {code,recipientConfirmed}=z.object({code:z.string().regex(/^\d{5}$/),recipientConfirmed:z.literal(true).optional()}).strict().parse(req.body);
+        if(config.pickupRecovery&&!recipientConfirmed)throw new ApiError(400,'RECIPIENT_CONFIRMATION_REQUIRED','Confira o cliente e os itens antes de entregar.');
         const id=z.string().min(1).max(100).parse((req.params as any).id);
         // Row locking protects against concurrent confirmations across API instances.
         // Invalid attempts commit before returning an error, preserving the lockout.

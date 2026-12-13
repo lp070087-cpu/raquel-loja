@@ -1,6 +1,6 @@
 import type {Prisma} from '@prisma/client';
 export const companyDefaults = {name:'RM MOTOS',legalName:'RM MOTOS LTDA',cnpj:'62.413.762/0001-77',stateRegistration:'1272588-92',segment:'PEÇAS E ACESSÓRIOS',address:'ESTRADA DE ÁGUAS COMPRIDAS',number:'630',complement:'',neighborhood:'ÁGUAS COMPRIDAS',city:'OLINDA',state:'PE',zipCode:'53160-800',addressConfirmed:'true',pixKey:''};
-export const companyKeys = [...Object.keys(companyDefaults),'phone','whatsapp','email','openingHours'];
+export const companyKeys = [...Object.keys(companyDefaults),'phone','whatsapp','email','openingHours','latitude','longitude'];
 export async function companySettings(db: Pick<Prisma.TransactionClient,'storeSetting'>, includePixKey=false) {
  const keys=includePixKey?companyKeys:companyKeys.filter(key=>key!=='pixKey');
  const rows=await db.storeSetting.findMany({where:{key:{in:keys}}});

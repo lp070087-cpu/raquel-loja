@@ -37,13 +37,13 @@ export function enderecoTexto(l) {
    É por isso que o "sem internet" ainda consegue mandar o cliente ao lugar. */
 export function linkGoogleMaps(l) {
   return 'https://www.google.com/maps/search/?api=1&query=' +
-    encodeURIComponent(enderecoTexto(l));
+    encodeURIComponent(l.ponto ? l.ponto.lat+','+l.ponto.lon : enderecoTexto(l));
 }
 
 export function linkComoChegar(l) {
   /* Só o destino. O Google usa a localização de quem clica como origem. */
   return 'https://www.google.com/maps/dir/?api=1&destination=' +
-    encodeURIComponent(enderecoTexto(l));
+    encodeURIComponent(l.ponto ? l.ponto.lat+','+l.ponto.lon : enderecoTexto(l));
 }
 
 export function linkWaze(l) {
@@ -54,7 +54,7 @@ export function linkWaze(l) {
 /* Guarda a resposta do geocodificador para não repetir a consulta a cada
    visita — é o que a política de uso do serviço pede. Se o endereço mudar em
    dados.js, a chave muda e a consulta é refeita sozinha. */
-const chaveCache = () => 'motopecas-geo-' + MAPA.consulta.length + '-' + simples(MAPA.consulta);
+const chaveCache = (consulta) => 'rm-geo-v2-' + consulta.length + '-' + simples(consulta);
 const VALIDADE_MS = 30 * 24 * 60 * 60 * 1000;
 
 function simples(s) {
@@ -64,9 +64,9 @@ function simples(s) {
   return Math.abs(h).toString(36);
 }
 
-function lerCache() {
+function lerCache(consulta) {
   try {
-    const bruto = window.localStorage.getItem(chaveCache());
+    const bruto = window.localStorage.getItem(chaveCache(consulta));
     if (!bruto) return null;
     const d = JSON.parse(bruto);
     if (!d || !d.lat || !d.lon) return null;
@@ -75,16 +75,17 @@ function lerCache() {
   } catch (e) { return null; }
 }
 
-function gravarCache(lat, lon, rotulo) {
+function gravarCache(consulta, ponto) {
   try {
-    window.localStorage.setItem(chaveCache(), JSON.stringify({ lat, lon, rotulo, em: Date.now() }));
+    window.localStorage.setItem(chaveCache(consulta), JSON.stringify({...ponto, em: Date.now()}));
   } catch (e) { /* sem armazenamento: segue sem cache */ }
 }
 
 /* -------------------------------------------------- geocodificar (runtime) - */
 /* Devolve { lat, lon, rotulo } ou null. Nunca inventa: se não vier, é null. */
 export async function geocodificar(consulta) {
-  const guardado = lerCache();
+  consulta ||= MAPA.consulta;
+  const guardado = lerCache(consulta);
   if (guardado) return guardado;
 
   const url = 'https://nominatim.openstreetmap.org/search' +
@@ -112,8 +113,8 @@ export async function geocodificar(consulta) {
   const lon = Number(lista[0].lon);
   if (!isFinite(lat) || !isFinite(lon)) return null;
 
-  const d = { lat, lon, rotulo: String(lista[0].display_name || '').slice(0, 200) };
-  gravarCache(d.lat, d.lon, d.rotulo);
+  const d = { lat, lon, numero: lista[0].address?.house_number || '', rotulo: String(lista[0].display_name || '').slice(0, 200) };
+  gravarCache(consulta, d);
   return d;
 }
 
@@ -200,8 +201,7 @@ export async function montarMapa(alvo, opcoes = {}) {
       </a>
     </div>
     <p class="mapa__nota">
-      Endereço demonstrativo de retirada. A posição exata é buscada no
-      OpenStreetMap ao abrir a página.
+      O mapa usa o endereço comercial da loja.
     </p>`;
 
   const tela = alvo.querySelector('.mapa__tela');
@@ -228,12 +228,13 @@ export async function montarMapa(alvo, opcoes = {}) {
     return null;
   }
 
-  const ponto = await geocodificar(MAPA.consulta);
+  const found = l.ponto || (l.enderecoConfirmado && await geocodificar(enderecoTexto(l) + ', Brasil'));
+  const ponto = l.ponto || (found && String(found.numero)===String(l.endereco.numero) ? found : null);
 
-  const centro = ponto ? [ponto.lat, ponto.lon] : MAPA.centroReserva;
+  const centro = found ? [found.lat, found.lon] : [0,0];
   const mapa = L.map(tela, {
     center: centro,
-    zoom: ponto ? MAPA.zoom : MAPA.zoomReserva,
+    zoom: ponto ? MAPA.zoom : found ? 14 : 1,
     scrollWheelZoom: false,          /* não rouba a rolagem da página */
     zoomControl: true,
     attributionControl: true,
@@ -255,14 +256,10 @@ export async function montarMapa(alvo, opcoes = {}) {
     L.marker(centro).addTo(mapa).bindPopup(
       `<strong>${esc(LOJA.nome)}</strong><br>${textoEnd}<br>${esc(l.endereco.cidade)}/${esc(l.endereco.estado)}`
     );
-    avisar(`Posição do endereço obtida pelo OpenStreetMap. Endereço demonstrativo, não é a localização comercial confirmada da loja.`, 'ok');
+    avisar(`Confira o endereço e a entrada da loja antes de sair.`, 'ok');
   } else {
     /* Sem resposta: NÃO fincamos o pino. Mostramos a região e dizemos. */
-    L.circle(centro, {
-      radius: 1200, color: '#F0C200', weight: 1.5,
-      fillColor: '#FFD400', fillOpacity: 0.16, dashArray: '5 5',
-    }).addTo(mapa).bindPopup('Região aproximada — posição exata não confirmada.');
-    avisar('Não foi possível confirmar a posição exata agora. O círculo marca apenas a região aproximada — use <strong>Como chegar</strong> para a rota pelo endereço.', 'alerta');
+    avisar('Posição exata indisponível. Use Como chegar para pesquisar o endereço comercial.', 'alerta');
   }
 
   /* O Leaflet mede o container no momento em que nasce. Se o card estava

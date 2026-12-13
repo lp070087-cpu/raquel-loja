@@ -149,7 +149,8 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
                 take: 8, orderBy: { createdAt: 'desc' }, include: {
                     user: { select: {
                             id: true, name: true
-                        } }, items: true
+                        } }, items: true, counterPayment:{select:{amountCents:true}},
+                    events:{where:{type:'COUNTER_PAYMENT'},select:{type:true,details:true}},
                 }
             })]);
         return {
@@ -318,7 +319,19 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
         return { ok: true };
     });
     function orderProductFilter(q:string){return {OR:[{name:{contains:q,mode:'insensitive' as const}},{sku:{contains:q,mode:'insensitive' as const}}]}}
-    app.get('/api/admin/operations',async req=>{await admin(req);return {rules:await policy(db)}})
+    app.get('/api/admin/operations',async req=>{
+        await admin(req);
+        const [rules,totals,paid]=await Promise.all([
+            policy(db),
+            db.$queryRaw<{participants:number;earned:number;redeemed:number}[]>`
+              SELECT count(DISTINCT "userId")::int participants,
+               coalesce(sum(amount) FILTER(WHERE kind IN ('earn','undo-earn')),0)::int earned,
+               count(*) FILTER(WHERE kind='spend' AND NOT EXISTS
+                 (SELECT 1 FROM "Points" r WHERE r."orderId"=p."orderId" AND r.kind='undo-spend'))::int redeemed FROM "Points" p`,
+            db.order.aggregate({where:{paymentStatus:'PAID',status:{not:'CANCELLED'}},_sum:{rewardDiscount:true}}),
+        ]);
+        return {rules,summary:{...totals[0],discountCents:paid._sum.rewardDiscount||0}};
+    })
     app.put('/api/admin/operations',limited,async req=>{
         const s=await admin(req)
         const data=z.object({rules,previous:rules,currentPassword:currentPassword.optional()}).strict().parse(req.body)
@@ -335,12 +348,16 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
     app.get('/api/staff/queue',async req=>{
         await staff(req)
         const start=new Date(new Date(Date.now()-10800000).toISOString().slice(0,10)+'T03:00:00Z')
-        const where={fulfillmentType:'PICKUP' as const,createdAt:{gte:start},status:{in:['PENDING','READY','CONFIRMED'] as any}}
+        const base={fulfillmentType:'PICKUP' as const,status:{in:['PENDING','READY','CONFIRMED'] as any}}
         const select={id:true,orderNumber:true,createdAt:true,updatedAt:true,status:true,paymentStatus:true,totalCents:true,guestName:true,user:{select:{name:true}},items:{select:{quantity:true,nameSnapshot:true}}}
-        const first=await db.order.findMany({where,select,take:11,orderBy:[{createdAt:'asc'},{id:'asc'}]})
+        const where={...base,createdAt:{gte:start}};
+        const [first,older]=await Promise.all([
+          db.order.findMany({where,select,take:11,orderBy:[{createdAt:'asc'},{id:'asc'}]}),
+          db.order.findMany({where:{...base,createdAt:{lt:start}},select,take:30,orderBy:[{createdAt:'asc'},{id:'asc'}]}),
+        ]);
         const orders=first.slice(0,10)
         const recent=first.length>10?await db.order.findMany({where,select,take:30,orderBy:{createdAt:'desc'}}):first.reverse()
-        return {orders,recent}
+        return {orders,recent,older}
     })
     app.get('/api/admin/last-zero',async req=>{
         await admin(req)
@@ -530,9 +547,9 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
     app.patch('/api/admin/orders/:id/status', limited, async (req) => {
         await admin(req);
         const data = z.object({
-            status: z.enum(['CONFIRMED', 'READY']), currentPassword
+            status: z.enum(['CONFIRMED', 'READY']), currentPassword: currentPassword.optional()
         }).strict().parse(req.body);
-        const s = await sensitive(req, data.currentPassword);
+        const s = await admin(req);
         const order = await transaction(async (tx) => {
             const rows = await tx.$queryRaw<any[]> `SELECT id,status,"pickedUpAt" FROM "Order" WHERE id=${id(req)} FOR UPDATE`;
             const old = rows[0];
@@ -611,18 +628,30 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
         if (!customer)
             throw new ApiError(404, 'NOT_FOUND', 'Cliente não encontrado.');
         return {
-            customer,points:(await balance(db,customer.id)).balance, orders: (await db.order.findMany({
-                where: { userId: customer.id }, orderBy: { createdAt: 'desc' }, take: 50, include: { items: true }
+            customer,points:(await balance(db,customer.id)).balance,
+            totalOrders:await db.order.count({where:{userId:customer.id}}),
+            spentCents:(await db.order.aggregate({where:{userId:customer.id,paymentStatus:'PAID',status:{not:'CANCELLED'}},_sum:{totalCents:true}}))._sum.totalCents||0,
+            orders: (await db.order.findMany({
+                where: { userId: customer.id }, orderBy: { createdAt: 'desc' }, take: 50, include: { items: true, counterPayment:{select:{amountCents:true}},events:{where:{type:'COUNTER_PAYMENT'},select:{type:true,details:true}} }
             })).map(safeOrder)
         };
     });
     app.get('/api/admin/employees', async (req) => {
         await admin(req);
         const p=pagination(req.query);
-        const where:Prisma.UserWhereInput={role:{in:['STAFF','ADMIN']},...(p.q?{OR:[{name:{contains:p.q,mode:'insensitive'}},{email:{contains:p.q,mode:'insensitive'}}]}:{})};
-        return { employees: await db.user.findMany({
-                where, select: userSelect, orderBy: { name: 'asc' }, take:p.take,skip:p.skip
-            }),total:await db.user.count({where}) };
+        const former=await db.adminAudit.findMany({
+            where:{action:'EMPLOYEE_ROLE_CHANGED',entityType:'User',details:{path:['from'],equals:'STAFF'}},
+            select:{entityId:true},distinct:['entityId'],
+        });
+        const staffRoles:Prisma.UserWhereInput={OR:[{role:'STAFF'},{role:'CUSTOMER',id:{in:former.map(row=>row.entityId)}}]};
+        const team:Prisma.UserWhereInput={OR:[{role:'ADMIN'},staffRoles]};
+        const where:Prisma.UserWhereInput={AND:[team,p.q?{OR:[{name:{contains:p.q,mode:'insensitive'}},{email:{contains:p.q,mode:'insensitive'}}]}:{}]};
+        const [employees,total,staff,activeStaff,admins,devices]=await Promise.all([
+            db.user.findMany({where, select:userSelect, orderBy:[{role:'asc'},{name:'asc'}], take:p.take,skip:p.skip}),
+            db.user.count({where}),db.user.count({where:staffRoles}),db.user.count({where:{role:'STAFF'}}),
+            db.user.count({where:{role:'ADMIN'}}),db.counterTerminal.count({where:{revokedAt:null,expiresAt:{gt:new Date()}}}),
+        ]);
+        return {employees,total,summary:{staff,activeStaff,admins,devices}};
     });
     app.get('/api/admin/employees/find', async (req) => {
         await admin(req);
@@ -665,7 +694,18 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
         const where:Prisma.CouponWhereInput=p.q?{code:{contains:p.q,mode:'insensitive'}}:{};
         return { coupons: await db.coupon.findMany({
                 where,take:p.take,skip:p.skip, orderBy: { code: 'asc' }, include: { _count: { select: { redemptions: true } } }
-            }),total:await db.coupon.count({where}) };
+            }),total:await db.coupon.count({where}),
+            summary:await (async()=>{
+                const now=new Date();
+                const [active,used,expired,discount]=await Promise.all([
+                    db.coupon.count({where:{active:true,AND:[{OR:[{startsAt:null},{startsAt:{lte:now}}]},{OR:[{expiresAt:null},{expiresAt:{gt:now}}]}]}}),
+                    db.coupon.count({where:{redemptions:{some:{}}}}),
+                    db.coupon.count({where:{expiresAt:{lte:now}}}),
+                    db.order.aggregate({where:{status:{not:'CANCELLED'}, paymentStatus:'PAID',redemption:{isNot:null}},_sum:{discountCents:true,rewardDiscount:true}}),
+                ]);
+                return {active,used,expired,discountCents:(discount._sum.discountCents||0)-(discount._sum.rewardDiscount||0)};
+            })(),
+        };
     });
     app.post('/api/admin/coupons', limited, async (req, reply) => {
         await admin(req);
@@ -741,11 +781,22 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
         await admin(req);
         const data = z.object({
             settings: z.object({
-                name: text.optional(), legalName:text.optional(), cnpj:z.string().regex(/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/).optional(), stateRegistration:z.string().trim().max(30).optional(), segment:text.optional(), number:text.optional(), complement:z.string().trim().max(200).optional(), whatsapp:z.string().max(30).optional(), phone: z.string().max(30).optional(), email: z.email().optional(), address: z.string().trim().max(500).optional(), openingHours: z.string().trim().max(500).optional(), city: text.optional(), state: z.string().regex(/^[A-Z]{2}$/).optional(), zipCode: z.string().regex(/^\d{5}-?\d{3}$/).optional(), neighborhood: text.optional(), addressConfirmed:z.enum(['true','false']).optional(), pixKey:z.string().trim().max(77).optional()
+                name: text.optional(), legalName:text.optional(), cnpj:z.string().regex(/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/).optional(), stateRegistration:z.string().trim().max(30).optional(), segment:text.optional(), number:text.optional(), complement:z.string().trim().max(200).optional(), whatsapp:z.string().max(30).optional(), phone: z.string().max(30).optional(), email: z.email().optional(), address: z.string().trim().max(500).optional(), openingHours: z.string().trim().max(500).optional(), city: text.optional(), state: z.string().regex(/^[A-Z]{2}$/).optional(), zipCode: z.string().regex(/^\d{5}-?\d{3}$/).optional(), neighborhood: text.optional(), addressConfirmed:z.enum(['true','false']).optional(), pixKey:z.string().trim().max(77).optional(),latitude:z.string().regex(/^(-?\d{1,2}(?:\.\d{1,7})?)?$/).refine(v=>Math.abs(Number(v))<=90).optional(),longitude:z.string().regex(/^(-?\d{1,3}(?:\.\d{1,7})?)?$/).refine(v=>Math.abs(Number(v))<=180).optional()
             }).strict(), currentPassword:currentPassword.optional()
         }).strict().parse(req.body);
         const s = data.settings.pixKey!==undefined?await sensitive(req,data.currentPassword||""):await admin(req);
         await transaction(async (tx) => {
+            const settings=data.settings;
+            if((settings.latitude===undefined)!==(settings.longitude===undefined)||Boolean(settings.latitude)!==Boolean(settings.longitude))
+                throw new ApiError(400,'LOCATION_PAIR_REQUIRED','Informe latitude e longitude juntas.');
+            if(settings.latitude===undefined){
+                const addressKeys=['address','number','complement','neighborhood','city','state','zipCode'] as const;
+                const before=await companySettings(tx);
+                if(addressKeys.some(key=>settings[key]!==undefined&&settings[key]!==before[key])){
+                    settings.latitude='';settings.longitude='';
+                    if(settings.addressConfirmed===undefined)settings.addressConfirmed='false';
+                }
+            }
             for (const [key, value] of Object.entries(data.settings))
                 if (value !== undefined)
                     await tx.storeSetting.upsert({

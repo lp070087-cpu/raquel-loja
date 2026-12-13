@@ -85,7 +85,8 @@ export const CUPONS = [
 export function enderecoEmLinha(l) {
   const e = (l || LOJA).endereco;
   const num = e.numero ? `, ${e.numero}` : '';
-  return `${e.rua}${num} — ${e.bairro}, ${e.cidade} — ${e.estado}, ${e.cep}`;
+  const complemento=e.complemento?`, ${e.complemento}`:'';
+  return `${e.rua}${num}${complemento} — ${e.bairro}, ${e.cidade} — ${e.estado}, ${e.cep}`;
 }
 
 /* ----------------------------------------------------------------- MAPA ---

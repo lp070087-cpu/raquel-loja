@@ -19,12 +19,13 @@ export function carregarLoja() {
    if(has('state'))LOJA.estado=settings.state;
    if(has('openingHours'))LOJA.horario=[{dia:'Atendimento',hora:settings.openingHours}];
    enderecoPublicado = {
-     address:has('address'), number:has('number'), cnpj:has('cnpj'),
+     address:has('address'), number:has('number'), complement:has('complement'), latitude: has('latitude'), longitude: has('longitude'), cnpj:has('cnpj'),
      phone:has('phone'), whatsapp:has('whatsapp'), email:has('email'), neighborhood:has('neighborhood'), city:has('city'),
      state:has('state'), zipCode:has('zipCode'), hours:has('openingHours'),
      confirmed:settings.addressConfirmed==='true',
    };
    LOJA.enderecoConfirmado=settings.addressConfirmed==='true';
+   LOJA.ponto=LOJA.enderecoConfirmado&&has('latitude')&&has('longitude')?{lat:Number(settings.latitude),lon:Number(settings.longitude)}:null;
    document.documentElement.dataset.loja='servidor';return true;
   } catch {document.documentElement.dataset.loja='padrao';return false;}
  })();

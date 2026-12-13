@@ -1,3 +1,4 @@
+import {geocodificar,carregarLeaflet} from './mapa.js';
 import {esc,moeda,icone} from './utils.js';
 import {dataEquipe,statusPedido} from './admin-funcionario.js';
 const money=value=>moeda(Number(value||0)/100);
@@ -64,26 +65,60 @@ export function organizarConfiguracoes(form){
   grid.replaceChildren(...fields);grid.classList.add('admin-settings-fields');
 }
 
-export function montarMapaConfiguracoes(form) {
-  const fields = ['address','neighborhood','city','state','zipCode'].map(name=>form.elements[name]);
-  const card = document.createElement('section');
-  card.className = 'admin-map-preview';
-  card.innerHTML = `<h3>Localização da loja</h3><p class="micro texto-2">Confira a rua e o número no mapa antes de confirmar o endereço. O CEP sozinho indica apenas uma região.</p>
-    <div class="admin-actions"><button type="button" class="btn btn--pequeno btn--contorno" data-map>Conferir no mapa</button>
-    <a class="btn btn--pequeno btn--contorno" target="_blank" rel="noopener noreferrer" hidden>Abrir no Google Maps</a></div>
-    <p role="status" class="micro texto-2"></p><iframe title="Prévia do endereço da loja" loading="lazy" referrerpolicy="no-referrer" hidden></iframe>`;
+export function montarMapaConfiguracoes(form, settings) {
+  const names=['address','number','complement','neighborhood','city','state','zipCode'];
+  const fields=names.map(name=>form.elements[name]);
+  const values=()=>fields.map(field=>field.name==='zipCode'?field.value.replace(/\D/g,''):field.value.trim());
+  const full=()=>values().filter(Boolean).concat('Brasil').join(', ');
+  const card=document.createElement('section');
+  card.className='admin-map-preview';
+  card.innerHTML=`<h3>Localização da loja</h3><p>Confira o endereço completo. Quando necessário, clique no mapa ou arraste o pino até a entrada da loja.</p>
+    <div class="admin-actions"><button type="button" class="btn btn--contorno" data-map>Conferir no mapa</button>
+    <a class="btn btn--contorno" target="_blank" rel="noopener noreferrer" hidden>Abrir no Google Maps</a></div>
+    <p role="status"></p><div class="rm-map-canvas" hidden aria-label="Mapa para confirmar a entrada da loja"></div>
+    <input type="hidden" name="latitude" value="${esc(settings.latitude||'')}"><input type="hidden" name="longitude" value="${esc(settings.longitude||'')}">`;
   form.querySelector('.admin-settings-fields').after(card);
-  const frame=card.querySelector('iframe'),link=card.querySelector('a'),status=card.querySelector('[role="status"]');
-  card.querySelector('[data-map]').addEventListener('click',()=>{
-    const cep=form.elements.zipCode.value.replace(/\D/g,'');
-    if(cep.length!==8){status.textContent='Informe um CEP de 8 números para conferir o mapa.';form.elements.zipCode.focus();return;}
-    const query=encodeURIComponent([...fields.map(field=>field.value.trim()).filter(Boolean),'Brasil'].join(', '));
-    frame.src=`https://maps.google.com/maps?q=${query}&output=embed`;
-    link.href=`https://www.google.com/maps/search/?api=1&query=${query}`;
-    frame.hidden=link.hidden=false;
-    status.textContent='Confira se o ponto corresponde à entrada da loja.';
-  });
-  for(const field of fields)field.addEventListener('input',()=>{
-    if(!frame.hidden){frame.hidden=link.hidden=true;frame.removeAttribute('src');status.textContent='Endereço alterado. Confira o mapa novamente.';}
+  const screen=card.querySelector('.rm-map-canvas'), link=card.querySelector('a'), status=card.querySelector('[role=status]');
+  const btn=card.querySelector('button');
+  let map,marker,sequence=0;
+  function pin(L,point){
+    if(marker)marker.setLatLng(point);
+    else marker=L.marker(point,{draggable:true}).addTo(map).on('dragend',event=>pin(L,event.target.getLatLng()));
+    const p=L.latLng(point);
+    form.elements.latitude.value=p.lat.toFixed(7);form.elements.longitude.value=p.lng.toFixed(7);
+    status.textContent='Pino preparado. Confirme o endereço e salve para usar esta localização na loja.';
+  }
+  btn.onclick=async()=>{
+    const [street,number,,district,city,state,cep]=values();
+    if(!street||!number||!district||!city||!state||cep.length!==8){status.textContent='Informe rua, número, bairro, cidade, UF e CEP para conferir.';return;}
+    const generation=++sequence;
+    btn.disabled=true;status.textContent='Localizando o endereço completo…';
+    const address=full();
+    link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(address);link.hidden=false;
+    try{
+      const saved=form.elements.latitude.value&&form.elements.longitude.value;
+      const [L,found]=await Promise.all([carregarLeaflet(),saved?null:geocodificar(address)]);
+      if(generation!==sequence||!form.isConnected)return;
+      screen.hidden=false;
+      map?.remove();marker=null;
+      const exact=saved||(found&&String(found.numero)===number);
+      const center=saved?[Number(form.elements.latitude.value),Number(form.elements.longitude.value)]:found?[found.lat,found.lon]:[0,0];
+      map=L.map(screen,{scrollWheelZoom:false}).setView(center,exact?17:found?14:1);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+      map.on('click',event=>pin(L,event.latlng));
+      if(exact)pin(L,center);
+      else status.textContent='O número exato não foi localizado. Confira o endereço e indique manualmente a entrada no mapa.';
+    }catch{
+      if(generation===sequence)status.textContent='O mapa interativo está indisponível. Consulte o endereço no Google Maps antes de confirmar.';
+    }finally{btn.disabled=false;}
+  };
+  form.addEventListener('input',event=>{
+    if(!fields.includes(event.target))return;
+    sequence++;
+    map?.remove();map=null;marker=null;
+    screen.hidden=link.hidden=true;
+    form.elements.latitude.value=form.elements.longitude.value='';
+    form.elements.addressConfirmed.checked=false;
+    status.textContent='Endereço alterado. Confira e confirme a nova localização antes de salvar.';
   });
 }

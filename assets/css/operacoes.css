@@ -426,3 +426,77 @@ body:has(.rm-dialog[open]) {
   .pedido-cartao:not([open]) > .pedido-cartao__conteudo { display: block; }
   .pedido-cartao { content-visibility: visible; }
 }
+
+/* Reserve the first viewport until live catalog cards are ready. */
+body[data-pagina="inicio"] #topo:empty { min-height: calc(var(--topo-h) + var(--header-h) + 2px); }
+body[data-pagina="inicio"] #hero:empty { min-height: 760px; }
+body[data-home-loading] #conteudo > :not(#hero),
+body[data-home-loading] #rodape { visibility: hidden; }
+body[data-pagina="inicio"] .palco--hero .palco__info { min-height: 64px; }
+.rm-hero-placeholder .palco__info { color: var(--texto-2); }
+@media(max-width:860px){
+  body[data-pagina="inicio"] #topo:empty { min-height: calc(var(--header-h) + 1px); }
+}
+
+.rm-inline { display:flex; align-items:end; justify-content:flex-start; flex-wrap:wrap; gap:6px; width:100%; }
+.rm-inline label { display:flex; flex-direction:column; font-size:.75rem; flex:1 1 8rem; max-width:12rem; text-align:left; }
+.rm-inline input { width:100%; min-width:0; }
+.rm-inline button { min-width:44px; min-height:44px; color:var(--marinho); background:var(--fundo-2); border:1px solid var(--borda); border-radius:9px; }
+.rm-inline button[type=submit]{ background:var(--amarelo); }
+.rm-inline small { flex-basis:100%; color:var(--erro); }
+.rm-inline small:empty { display:none; }
+.rm-account-grid,.rm-team-grid,.rm-coupon-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:14px; }
+.rm-account-grid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+.rm-account-grid .rm-box,.rm-team-card { margin:0; }
+.rm-account-grid label { display:flex; gap:10px; align-items:center; margin:12px 0; }
+.rm-session-list { display:grid; gap:8px; }
+.rm-session-list li { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.rm-permissions { display:flex; gap:6px; flex-wrap:wrap; margin-block:12px; }
+.rm-team-card .admin-person,.rm-account-grid .admin-person { margin-block:10px; }
+.rm-store-link { display:flex; gap:10px; align-items:center; border:1px solid #ffffff24; border-radius:12px; padding:12px; }
+.admin__menu-item:focus-visible,.rm-store-link:focus-visible { outline:2px solid var(--amarelo); outline-offset:2px; }
+.admin__menu-item svg { transition:transform .18s ease; }
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.admin__menu-item:hover svg{transform:translateX(2px);}}
+.rm-map-canvas { min-height:320px; border-radius:14px; overflow:hidden; }
+.rm-voucher { padding:16px; background:#fff; border:1px solid #dee4ec; border-inline-start:5px solid var(--amarelo); border-radius:16px; }
+.rm-voucher header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:1px dashed var(--borda); padding-bottom:10px; }
+.rm-voucher-value { display:block; margin-top:8px; font-size:1.5rem; color:var(--marinho); }
+.rm-loyalty-stats,.rm-loyalty-simulator { padding:14px; margin-block:14px; background:var(--fundo-2); border-radius:12px; }
+.rm-loyalty-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr)); gap:12px; }
+.rm-loyalty-stats b,.rm-loyalty-simulator output { display:block; }
+.rm-switch input { appearance:none; width:44px!important; height:25px!important; border-radius:30px; background:#63728c; display:inline-grid; align-items:center; padding:3px; }
+.rm-switch input::before { content:''; border-radius:50%; width:19px; height:19px; background:#fff; }
+.rm-switch input:checked { background:var(--marinho); }
+.rm-switch input:checked::before { justify-self:end; }
+.rm-order-list { display:grid; gap:8px; }
+.rm-order-row { min-width:0; display:grid; grid-template-columns:minmax(130px,1.2fr) minmax(104px,auto) minmax(70px,auto) minmax(110px,.7fr) auto; gap:9px; align-items:center; padding:10px 13px; border:1px solid #dee4ec; background:#fff; border-radius:12px; }
+.rm-order-row div>span { display:block; }
+.rm-order-row .admin-actions { gap:5px; margin:0; }
+.rm-order-row button { min-height:44px; }
+.rm-customer-modal { padding:clamp(12px,3vw,26px); }
+.rm-customer-modal .rm-order-row { grid-template-columns:minmax(100px,1fr) auto auto; }
+.rm-customer-modal .admin-actions { grid-column:1/-1; }
+.rm-modal-heading,.rm-queue-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+.rm-modal-heading > div { flex:1 1 150px; overflow-wrap:anywhere; }
+.rm-modal-heading button { align-self:start; }
+.rm-customer-modal .admin-metrics { margin-block:12px; }
+.rm-notifications { position:relative; display:flex; justify-content:flex-end; margin-bottom:12px; }
+.rm-bell-button { min-height:44px; min-width:44px; gap:7px; }
+.rm-bell-button b { background:var(--marinho); color:white; border-radius:999px; min-width:22px; text-align:center; }
+.rm-notification-popover { position:absolute; z-index:25; inset:calc(100% + 5px) 0 auto auto; width:min(340px,100%); max-height:min(360px,50dvh); overflow:auto; background:#fff; padding:14px; border:1px solid var(--borda); border-radius:16px; box-shadow:0 14px 35px #15254233; }
+.rm-notice-row { display:flex; justify-content:space-between; flex-wrap:wrap; align-items:center; gap:6px; min-height:44px; border-bottom:1px solid var(--borda); }
+.rm-notification-popover [data-all]{ margin-top:10px; min-height:44px; }
+.rm-older-queue { margin-top:24px; }
+[data-refresh-queue] { min-height:44px; }
+[data-refresh-queue][aria-busy] svg { animation:rm-rotate .9s linear infinite; }
+@keyframes rm-rotate { to { transform:rotate(360deg); } }
+@media(max-width:1100px){ .rm-order-row { grid-template-columns:repeat(2,minmax(0,1fr)); } .rm-order-row .admin-actions { grid-column:1/-1; } }
+@media(max-width:650px){ .rm-account-grid { grid-template-columns:minmax(0,1fr); } .rm-customer-modal .rm-order-row { grid-template-columns:repeat(2,minmax(0,1fr)); } .rm-order-row time{ text-align:right; } }
+@media(prefers-reduced-motion:reduce){ [data-refresh-queue] svg { animation:none!important; } }
+
+@media(max-width:650px){
+  #conteudo-admin:is([data-section=funcionarios],[data-section=cupons]) .admin-metrics,
+  .rm-customer-modal .admin-metrics,.rm-loyalty-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  #conteudo-admin:is([data-section=funcionarios],[data-section=cupons]) .cartao-metrica { padding:12px; min-height:95px; }
+  #conteudo-admin:is([data-section=funcionarios],[data-section=cupons]) .cartao-metrica__rotulo { font-size:11px; letter-spacing:0; }
+}
