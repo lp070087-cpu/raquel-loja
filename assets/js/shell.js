@@ -1,3 +1,5 @@
+import { feedbackAdicao, feedbackCarrinho } from './feedback-carrinho.js';
+import { api } from './api.js';
 /* ============================================================================
    SHELL — cabeçalho, rodapé, menu mobile e barra inferior
    ----------------------------------------------------------------------------
@@ -12,7 +14,7 @@ import { LOJA } from './dados.js';
 import { icone, esc, $, $$, avisar } from './utils.js';
 import { carrinho, favoritos, moto as motoStore, aguardarSincronizacao } from './carrinho.js';
 import { htmlMotoHeader, htmlMotoAtiva } from './localizador.js';
-import {carregarLoja} from './loja-api.js';
+import {carregarLoja, enderecoPublicado} from './loja-api.js';
 import {htmlSimbolo, htmlNome} from './marca.js';
 
 export const MENU = [
@@ -153,19 +155,18 @@ function htmlFooter(raiz) {
       <div>
         <h3>Contato</h3>
         <div class="footer__contato">
-          <span class="footer__contato-item">${icone('local', 17)}<span>${esc(LOJA.endereco.rua)}<br>${esc(LOJA.endereco.bairro)} — ${esc(LOJA.endereco.cidade)}/${esc(LOJA.endereco.estado)}</span></span>
-          ${LOJA.whatsapp?`<a class="footer__contato-item" href="https://wa.me/${LOJA.whatsapp}" target="_blank" rel="noopener">${icone('telefone', 17)}<span>${esc(LOJA.whatsappExibicao)}</span></a>`:`<span class="footer__contato-item">${icone('telefone', 17)}<span>${esc(LOJA.whatsappExibicao)}</span></span>`}
-          <span class="footer__contato-item">${icone('email', 17)}<span>${esc(LOJA.email||'Não informado')}</span></span>
-          <span class="footer__contato-item">${icone('relogio', 17)}<span>${LOJA.horario.map((h) => `${esc(h.dia)}: ${esc(h.hora)}`).join('<br>')}</span></span>
+          ${enderecoPublicado?.address ? `<span class="footer__contato-item">${icone('local', 17)}<span>${esc([enderecoPublicado.address,enderecoPublicado.number].filter(Boolean).join(', '))}<br>${esc([enderecoPublicado.neighborhood,[enderecoPublicado.city,enderecoPublicado.state].filter(Boolean).join('/')].filter(Boolean).join(' — '))}${enderecoPublicado.zipCode ? `<br>CEP: ${esc(enderecoPublicado.zipCode)}` : ''}</span></span>` : ''}
+          ${enderecoPublicado?.phone ? `<span class="footer__contato-item">${icone('telefone', 17)}<span>${esc(enderecoPublicado.phone)}</span></span>` : ''}
+          ${enderecoPublicado?.whatsapp && LOJA.whatsapp && enderecoPublicado.whatsapp !== enderecoPublicado.phone ? `<a class="footer__contato-item" href="https://wa.me/${esc(LOJA.whatsapp)}" target="_blank" rel="noopener">${icone('telefone', 17)}<span>WhatsApp · ${esc(enderecoPublicado.whatsapp)}</span></a>` : ''}
+          ${enderecoPublicado?.email ? `<span class="footer__contato-item">${icone('email', 17)}<span>${esc(enderecoPublicado.email)}</span></span>` : ''}
+          ${enderecoPublicado?.hours ? `<span class="footer__contato-item">${icone('relogio', 17)}<span>${esc(enderecoPublicado.hours)}</span></span>` : ''}
         </div>
       </div>
     </div>
 
     <div class="footer__base">
       <a href="${p}admin/login.html">Área da equipe</a>
-      <span>© ${ano} ${esc(LOJA.nome)} — CNPJ ${esc(LOJA.cnpj)}</span>
-      <span class="footer__aviso">Dados cadastrais informados pelo proprietário; não substituem validação fiscal.</span>
-      <span class="footer__aviso">Apresentação demonstrativa. Preços, estoque e avaliações são exemplos e serão substituídos pelos dados reais da loja.</span>
+      <span>© ${ano} ${esc(LOJA.nome)} ${enderecoPublicado?.cnpj ? ` — CNPJ: ${esc(enderecoPublicado.cnpj)}` : ''}</span>
     </div>
   </div>
 </footer>`;
@@ -196,7 +197,18 @@ export async function montarShell({ pagina = '', raiz = '.', titulo } = {}) {
   const topo = document.getElementById('topo');
   const rodape = document.getElementById('rodape');
   if (topo) topo.innerHTML = htmlHeader(pagina, raiz);
-  if (rodape) rodape.innerHTML = htmlFooter(raiz);
+  if (rodape) {
+    rodape.innerHTML = htmlFooter(raiz);
+    if (location.hostname === '127.0.0.1') {
+      api('/local-demo').then(({ isolated }) => {
+        if (isolated !== true) return;
+        const aviso = document.createElement('span');
+        aviso.className = 'footer__aviso';
+        aviso.textContent = 'Apresentação demonstrativa. Preços, estoque e avaliações são exemplos e serão substituídos pelos dados reais da loja.';
+        rodape.querySelector('.footer__base')?.append(aviso);
+      }).catch(() => {});
+    }
+  }
 
   if (!document.querySelector('.barra-mobile')) {
     document.body.insertAdjacentHTML('beforeend', htmlBarraMobile(pagina, raiz));
@@ -228,7 +240,9 @@ function ligarComportamentos() {
   });
   window.addEventListener('comerciochange', atualizarContadorCarrinho);
   window.addEventListener('comercioerro', (ev) => {
-    avisar(typeof ev.detail === 'string' ? ev.detail : ev.detail?.message || 'Não foi possível sincronizar. Tente novamente.', 'erro');
+    const mensagem = typeof ev.detail === 'string' ? ev.detail : ev.detail?.message || 'Não foi possível sincronizar. Tente novamente.';
+    if (ev.detail?.area === 'carrinho') feedbackCarrinho(mensagem, 'erro');
+    else avisar(mensagem, 'erro');
   });
   /* sombra no header ao rolar — mesmo comportamento da referência */
   const cabecalho = document.getElementById('cabecalho');
@@ -307,24 +321,13 @@ function ligarComportamentos() {
     if (add) {
       ev.preventDefault();
       if (add.disabled) return;
-      add.disabled = true;
+      const resultado = carrinho.adicionar(add.dataset.addCarrinho, Number(add.dataset.qtd || 1));
+      if (!resultado.ok) { feedbackCarrinho(resultado.mensagem, 'alerta'); return; }
       try {
-      const id = add.getAttribute('data-add-carrinho');
-      const qtd = Number(add.getAttribute('data-qtd') || 1);
-      const r = carrinho.adicionar(id, qtd);
-      if (r && r.ok) {
-        await aguardarSincronizacao();
-        avisar(r.mensagem || 'Produto adicionado ao carrinho.');
-        /* O contador do cabeçalho precisa mudar NA HORA. Antes ele só era
-           atualizado ao carregar a página, então dava para adicionar três
-           itens e o cabeçalho continuar marcando o valor antigo. */
+        await resultado.confirmacao;
         atualizarContadorCarrinho();
-        marcarAdicionado(add);
-      } else {
-        avisar((r && r.mensagem) || 'Não foi possível adicionar.', 'erro');
-      }
-      } catch (error) { avisar(error.message, 'erro'); }
-      finally { add.disabled = false; }
+        feedbackAdicao(resultado, add);
+      } catch { /* O evento comercioerro exibe falhas de sincronização. */ }
       return;
     }
     const fav = ev.target.closest('[data-favoritar]');
@@ -357,19 +360,6 @@ function ligarComportamentos() {
 /* Confirmação visual no próprio botão: ele vira "Adicionado" por um instante.
    É o retorno que o dono pediu — o cliente vê que entrou no carrinho sem sair
    da página em que estava. */
-function marcarAdicionado(botao) {
-  if (!botao || botao.getAttribute('data-confirmando') === '1') return;
-  const original = botao.innerHTML;
-  botao.setAttribute('data-confirmando', '1');
-  botao.classList.add('btn--adicionado');
-  botao.innerHTML = `${icone('checkCirculo', 17)} Adicionado`;
-  setTimeout(() => {
-    botao.innerHTML = original;
-    botao.classList.remove('btn--adicionado');
-    botao.removeAttribute('data-confirmando');
-  }, 1400);
-}
-
 /* --------------------------------------------------------------- drawers -- */
 /* Um só drawer no documento, reaproveitado por todas as páginas.
    O conteúdo é montado por quem abre (motos compatíveis, filtros, etc.). */

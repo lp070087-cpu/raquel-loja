@@ -6,7 +6,7 @@ export function localRetirada() {
   if (!data?.confirmed || !data.address || !data.city || !data.state) {
     return '<section class="retirada-local painel-dados mb-3"><h3>Onde retirar</h3><p>A loja ainda precisa confirmar o endereço de retirada. Confirme com a equipe antes de sair.</p></section>';
   }
-  const address = [data.address,data.neighborhood,data.city,data.state,data.zipCode,'Brasil'].filter(Boolean).join(', ');
+  const address = [[data.address,data.number].filter(Boolean).join(', '),data.neighborhood,data.city,data.state,data.zipCode,'Brasil'].filter(Boolean).join(', ');
   const route = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(address);
   return `<section class="retirada-local painel-dados mb-3">
     <h3>Onde retirar</h3><p>${esc(address)}</p>

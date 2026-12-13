@@ -33,7 +33,7 @@ export const comercio = {
   favoritos: () => [...salvos],
   atualizarItens(items) { cesta = items.map(i => ({ ...i })); avisar(); },
   atualizarFavoritos(items) { salvos = [...items]; avisar(); },
-  enfileirar(fn) {
+  enfileirar(fn, area) {
     const versao = geracao;
     const tarefa = fila.then(() => versao === geracao ? fn() : undefined).then(result => {
       if (versao === geracao) erroSincronizacao = null;
@@ -50,7 +50,7 @@ export const comercio = {
         salvos = favoritosResposta(favorites);
       } catch { /* keep pending visual state, block checkout */ }
       avisar();
-      window.dispatchEvent(new CustomEvent('comercioerro', { detail: { message: error.message } }));
+      window.dispatchEvent(new CustomEvent('comercioerro', { detail: { message: error.message, area } }));
     });
     return tarefa;
   },

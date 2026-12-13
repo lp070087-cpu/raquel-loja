@@ -1,3 +1,4 @@
+import { feedbackCarrinho } from './feedback-carrinho.js';
 /* ============================================================================
    PÁGINA — CARRINHO
    ----------------------------------------------------------------------------
@@ -185,15 +186,17 @@ export function montarCarrinho() {
       const p = produtoPorId(id) || { estoque: 0 };
       const max = Math.min(99, Math.max(1, Number(p.estoque)));
 
-      const aplicar = (n) => {
+      const aplicar = async (n) => {
         let v = Math.floor(Number(n));
         if (!isFinite(v) || v < 1) v = 1;
-        if (v > max) {
-          v = max;
-          avisar(`Só há ${max} unidades em estoque.`, 'alerta');
-        }
+        const excedeuEstoque = v > max;
+        if (excedeuEstoque) v = max;
+        campo.value = v;
         const r = carrinho.alterarQtd(id, v);
-        if (!r.ok && r.mensagem) avisar(r.mensagem, 'alerta');
+        try { await r.confirmacao; } catch { return; }
+        if (excedeuEstoque) feedbackCarrinho(`Só há ${max} unidades em estoque.`, 'alerta');
+        else if (!r.ok && r.mensagem) feedbackCarrinho(r.mensagem, 'alerta');
+        else if (r.mudou) feedbackCarrinho('Quantidade atualizada');
         desenhar();
         import('./shell.js').then((m) => m.atualizarContadorCarrinho()).catch(() => {});
       };
@@ -201,9 +204,9 @@ export function montarCarrinho() {
       el.querySelector('[data-menos]').addEventListener('click', () => aplicar(Number(campo.value) - 1));
       el.querySelector('[data-mais]').addEventListener('click', () => aplicar(Number(campo.value) + 1));
       campo.addEventListener('change', () => aplicar(campo.value));
-      el.querySelector('[data-remover]').addEventListener('click', () => {
-        carrinho.remover(id);
-        avisar('Item removido do carrinho.');
+      el.querySelector('[data-remover]').addEventListener('click', async () => {
+        try { await carrinho.remover(id).confirmacao; } catch { return; }
+        feedbackCarrinho('Item removido');
         desenhar();
         import('./shell.js').then((m) => m.atualizarContadorCarrinho()).catch(() => {});
       });
@@ -211,12 +214,12 @@ export function montarCarrinho() {
   }
 
   /* esvaziar e cupom */
-  document.addEventListener('click', (ev) => {
+  document.addEventListener('click', async (ev) => {
     if (ev.target.closest('[data-limpar-carrinho]')) {
       if (!window.confirm('Deseja remover todos os itens do carrinho?')) return;
-      carrinho.limpar();
+      try { await carrinho.limpar(); } catch { return; }
       cupom.limpar();               /* sem itens não há desconto a manter */
-      avisar('Carrinho esvaziado.');
+      feedbackCarrinho('Carrinho esvaziado');
       desenhar();
       import('./shell.js').then((m) => m.atualizarContadorCarrinho()).catch(() => {});
       return;

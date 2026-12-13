@@ -562,13 +562,14 @@ export async function buildApp(db: PrismaClient, config: Config) {
         const order = await db.order.findFirst({
             where: {
                 id: (req.params as any).id, ...scope
-            }, include: { items: true }
+            }, include: { items: { include: { product: { select: { images: { orderBy: { position: 'asc' }, take: 1, select: { imageUrl: true } } } } } } }
         });
         if (!order)
             throw new ApiError(404, 'NOT_FOUND', 'Pedido não encontrado.');
         const event=await db.orderEvent.findFirst({where:{orderId:order.id,type:'CREATED_STOCK_RESERVED'},select:{details:true}});
         const details=event?.details as {company?:Record<string,string>}|null;
-        return { order: {...orderResponse(order), company:details?.company} };
+        const items = order.items.map(({ product, ...item }) => ({ ...item, imageUrl: product?.images[0]?.imageUrl }));
+        return { order: {...orderResponse({...order, items}), company:details?.company} };
     });
     app.post('/api/orders', { config: { rateLimit: {
                 max: 10, timeWindow: '5 minutes'

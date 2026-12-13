@@ -34,7 +34,14 @@ const form=document.getElementById('form-login'), feedback=document.getElementBy
 const state=new URLSearchParams(location.search).get('acesso');
 if(state==='negado') feedback.textContent='Esta conta não tem autorização para acessar os painéis da equipe.';
 if(state==='expirado') feedback.textContent='Sua sessão expirou. Entre novamente.';
-api('/auth/me').then(({user})=>{const destination=destinoPorPerfil(user);if(destination)location.replace(destination);}).catch(()=>{});
+const perfil = new URLSearchParams(location.search).get('perfil');
+const demo = location.hostname === '127.0.0.1' && ['admin','staff'].includes(perfil)
+  && await api('/local-demo').then(result=>result.isolated===true).catch(()=>false);
+if (demo) {
+  form.elements.email.value = perfil + '@exemplo.test';
+} else {
+  api('/auth/me').then(({user})=>{const destination=destinoPorPerfil(user);if(destination)location.replace(destination);}).catch(()=>{});
+}
 document.getElementById('mostrar-senha').addEventListener('click',event=>{const input=document.getElementById('senha'),show=input.type==='password';input.type=show?'text':'password';event.currentTarget.textContent=show?'Ocultar':'Mostrar';event.currentTarget.setAttribute('aria-pressed',String(show));event.currentTarget.setAttribute('aria-label',show?'Ocultar senha':'Mostrar senha');});
 form.addEventListener('submit',async event=>{
   event.preventDefault(); if(!form.reportValidity())return;

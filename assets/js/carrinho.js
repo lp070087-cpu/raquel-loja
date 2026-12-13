@@ -46,9 +46,11 @@ export async function inicializarComercio() {
 }
 function salvarCarrinho(lista, id) {
   if (!comercio.autenticado()) return gravar(CHAVES.carrinho, lista);
-  comercio.atualizarItens(lista);
   const quantity = lista.find(i => i.id === id)?.qtd || 0;
-  comercio.enfileirar(() => api('/cart/items/' + encodeURIComponent(id), { method: 'PUT', body: { quantity } })).catch(() => {});
+  const confirmacao = comercio.enfileirar(() => api('/cart/items/' + encodeURIComponent(id), { method: 'PUT', body: { quantity } }), 'carrinho');
+  confirmacao.catch(() => {}); // As operações antigas ainda podem aguardar a fila.
+  comercio.atualizarItens(lista);
+  return confirmacao;
 }
 
 /* --------------------------------------------------------- armazenamento -- */
@@ -114,22 +116,18 @@ export const carrinho = {
     }
     const lista = this.itens();
     const existente = lista.find((i) => i.id === id);
-    if (existente) {
-      const desejado = existente.qtd + n;
-      const limite = Math.min(99, Number(produto.estoque));
-      existente.qtd = Math.min(desejado, limite);
-      salvarCarrinho(lista, id);
-      return {
-        ok: true,
-        mensagem:
-          desejado > limite
-            ? `Só há ${limite} unidades em estoque. Ajustamos a quantidade.`
-            : 'Quantidade atualizada no carrinho.',
-      };
-    }
-    lista.push({ id, qtd: Math.min(n, Number(produto.estoque)) });
-    salvarCarrinho(lista, id);
-    return { ok: true, mensagem: `${produto.nome} foi adicionado ao carrinho.` };
+    const anterior = existente?.qtd || 0;
+    const limite = Math.min(99, Number(produto.estoque));
+    const adicionadas = Math.max(0, Math.min(n, limite - anterior));
+    if (!adicionadas) return { ok: false, mensagem: `Só há ${limite} unidades em estoque.` };
+    if (existente) existente.qtd += adicionadas;
+    else lista.push({ id, qtd: adicionadas });
+    return {
+      ok: true, adicionadas, existente: Boolean(existente),
+      mensagem: existente ? 'Quantidade atualizada no carrinho.' : `${produto.nome} foi adicionado ao carrinho.`,
+      aviso: adicionadas < n ? `Só há ${limite} unidades em estoque.` : '',
+      confirmacao: salvarCarrinho(lista, id),
+    };
   },
 
   alterarQtd(id, qtd) {
@@ -146,22 +144,22 @@ export const carrinho = {
       salvarCarrinho(lista, id);
       return { ok: false, mensagem: `Só há ${limite} unidades em estoque.` };
     }
+    if (item.qtd === n) return { ok: true, mudou: false };
     item.qtd = n;
-    salvarCarrinho(lista, id);
-    return { ok: true };
+    return { ok: true, mudou: true, confirmacao: salvarCarrinho(lista, id) };
   },
 
   remover(id) {
-    salvarCarrinho(this.itens().filter((i) => i.id !== id), id);
-    return { ok: true, mensagem: 'Item removido do carrinho.' };
+    return { ok: true, confirmacao: salvarCarrinho(this.itens().filter((i) => i.id !== id), id), mensagem: 'Item removido do carrinho.' };
   },
 
   limpar() {
     if (comercio.autenticado()) {
       const ids = this.itens().map(i => i.id);
       comercio.atualizarItens([]);
-      ids.forEach(id => salvarCarrinho([], id));
-      return;
+      const confirmacao = Promise.all(ids.map(id => salvarCarrinho([], id)));
+      confirmacao.catch(() => {});
+      return confirmacao;
     }
     gravar(CHAVES.carrinho, []);
   },

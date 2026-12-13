@@ -1,3 +1,4 @@
+import { feedbackAdicao, feedbackCarrinho } from './feedback-carrinho.js';
 /* ============================================================================
    PÁGINA — PRODUTO
    ----------------------------------------------------------------------------
@@ -23,7 +24,7 @@ import { carrinho, favoritos, moto as motoStore, aguardarSincronizacao } from '.
 import {
   cardProduto, estadoVazio, linhaProduto, blocoCompatibilidade, drawerAplicacoes, tituloSecao,
 } from './componentes.js';
-import { abrirDrawer } from './shell.js';
+import { abrirDrawer, atualizarContadorCarrinho } from './shell.js';
 
 export function montarProduto() {
   const q = new URLSearchParams(window.location.search);
@@ -249,14 +250,13 @@ export function montarProduto() {
   if (btnAdd) {
     btnAdd.addEventListener('click', async () => {
       if (btnAdd.disabled) return;
-      btnAdd.disabled = true;
-      btnAdd.setAttribute('aria-busy', 'true');
+      const resultado = carrinho.adicionar(produto.id, lerQtd());
+      if (!resultado.ok) { feedbackCarrinho(resultado.mensagem, 'alerta'); return; }
       try {
-      const r = carrinho.adicionar(produto.id, lerQtd());
-      if (r.ok) { await aguardarSincronizacao(); avisar(r.mensagem); import('./shell.js').then((m) => m.atualizarContadorCarrinho()).catch(() => {}); }
-      else avisar(r.mensagem, 'erro');
-      } catch (error) { avisar(error.message, 'erro'); }
-      finally { btnAdd.disabled = false; btnAdd.removeAttribute('aria-busy'); }
+        await resultado.confirmacao;
+        feedbackAdicao(resultado, btnAdd);
+        atualizarContadorCarrinho();
+      } catch { /* O evento comercioerro exibe a falha. */ }
     });
   }
 
@@ -267,7 +267,7 @@ export function montarProduto() {
       btnComprar.disabled = true;
       try {
         const resultado = carrinho.adicionar(produto.id, lerQtd());
-        if (!resultado.ok) { avisar(resultado.mensagem, 'erro'); return; }
+        if (!resultado.ok) { feedbackCarrinho(resultado.mensagem, 'alerta'); return; }
         await aguardarSincronizacao();
         window.location.href = 'checkout.html';
       } catch (error) { avisar(error.message, 'erro'); }

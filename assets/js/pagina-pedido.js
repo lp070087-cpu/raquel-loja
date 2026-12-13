@@ -10,10 +10,10 @@
    ============================================================================ */
 
 import { LOJA, produtoPorId } from './dados.js';
-import { moeda, esc, icone, $, avisar, dataHora, prepararRevelar } from './utils.js';
+import { moeda, esc, icone, avisar, dataHora, prepararRevelar } from './utils.js';
 import { nomeStatus, corStatus } from './carrinho.js';
-import { api } from './api.js';
-import { linhaProduto, estadoVazio } from './componentes.js';
+import { api, apiBase } from './api.js';
+import { linhaProduto } from './componentes.js';
 import {localRetirada} from './retirada-local.js';
 
 export async function montarPedido() {
@@ -35,27 +35,17 @@ export async function montarPedido() {
       tipo: remoto.fulfillmentType === 'PICKUP' ? 'retirada' : 'entrega',
       status: ({ PENDING: 'aguardando-retirada', CONFIRMED: 'aguardando-retirada', READY: 'aguardando-retirada', READY_FOR_PICKUP: 'aguardando-retirada', SHIPPED: 'em-transito', COMPLETED: 'concluido', CANCELLED: 'cancelado' })[remoto.status] || remoto.status,
       codigoRetirada: remoto.pickupCode || null,
-      retiradoEm: remoto.pickedUpAt, pago: remoto.paymentStatus === 'PAID',
+      retiradoEm: remoto.pickedUpAt,
       cliente: { nome: perfil?.name || remoto.guestName || '', telefone: perfil?.phone || remoto.guestPhone || '', email: perfil?.email || '' },
-      itens: remoto.items.map(i => ({ id: i.productId, nome: i.nameSnapshot, foto: produtoPorId(i.productId)?.foto, preco: i.unitPriceCents / 100, qtd: i.quantity, subtotal: i.totalCents / 100 })),
+      itens: remoto.items.map(i => ({ id: i.productId, nome: i.nameSnapshot, foto: i.imageUrl?.startsWith('/api/media/') ? apiBase + i.imageUrl.slice(4) : i.imageUrl || produtoPorId(i.productId)?.foto, preco: i.unitPriceCents / 100, qtd: i.quantity, subtotal: i.totalCents / 100 })),
       subtotal: remoto.subtotalCents / 100, frete: remoto.shippingCents / 100,
       desconto: remoto.discountCents / 100, total: remoto.totalCents / 100,
-      pagamento: `${({ ON_PICKUP:remoto.fulfillmentType==='DELIVERY'?'Na entrega':'Na retirada, diretamente na loja', CASH: 'Dinheiro no balcão', PIX: 'Pix presencial', CARD: 'Cartão na maquininha' })[remoto.paymentMethod] || remoto.paymentMethod} — ${remoto.paymentStatus === 'PAID' ? 'confirmado' : 'pendente'}`,
+      pagamento: `${({ ON_PICKUP:remoto.fulfillmentType==='DELIVERY'?'Na entrega':'Na retirada, diretamente na loja', CASH: 'Dinheiro no balcão', PIX: 'Pix presencial', CARD: 'Cartão na maquininha' })[remoto.paymentMethod] || remoto.paymentMethod} — ${({PAID:'confirmado', PENDING:'pendente', FAILED:'falhou', REFUNDED:'estornado'})[remoto.paymentStatus] || remoto.paymentStatus}`,
       entrega: { transportadora: 'Entrega local', servico: '', prazo: 'A confirmar', endereco: { rua: endereco.address||endereco.street||'', numero: endereco.number, complemento: endereco.complement, bairro: endereco.neighborhood, cidade: endereco.city, estado: endereco.state, cep: endereco.zip||endereco.zipCode } },
     };
   } catch (error) {
     if (error.status === 401) { window.location.href = 'conta.html?next=' + encodeURIComponent('pedido.html?id=' + (id || '')); return; }
     alvo.innerHTML = `<div class="mensagem mensagem--erro" role="alert">${esc(error.message)}</div><a class="btn" href="conta.html">Ir para Minha Conta</a>`;
-    return;
-  }
-
-  if (!pedido) {
-    alvo.innerHTML = estadoVazio({
-      icone: 'busca',
-      titulo: 'Pedido não encontrado',
-      texto: 'Não encontramos este pedido na sua conta.',
-      acao: { href: 'catalogo.html', rotulo: 'Voltar ao catálogo' },
-    });
     return;
   }
 
@@ -70,16 +60,8 @@ export async function montarPedido() {
       <div class="confirmacao__icone${retirada ? '' : ' confirmacao__icone--entrega'}">
         ${icone(retirada ? 'checkCirculo' : 'caminhao', 48)}
       </div>
-      <span class="selo ${corStatus(pedido.status)}">${esc(nomeStatus(pedido.status))}</span>
-      <h1 class="mt-2">${pedido.status === 'cancelado' ? 'Pedido cancelado' : pedido.retiradoEm ? 'Pedido retirado!' : retirada ? 'Pedido reservado!' : 'Pedido realizado!'}</h1>
-      <p class="forte">Pedido ${esc(pedido.id)}</p>
-      <p class="texto-2">
-        ${
-          retirada
-            ? (pedido.status === 'cancelado' ? 'Este pedido foi cancelado e não está disponível para retirada.' : pedido.retiradoEm ? 'Retirada confirmada pela equipe da loja.' : 'Apresente seu código no balcão. Pagamento realizado na retirada, diretamente na loja.')
-            : 'Entrega local. Consulte a loja para combinar o horário.'
-        }
-      </p>
+      <h1 class="mt-2">${pedido.status === 'cancelado' ? 'Pedido cancelado' : pedido.retiradoEm ? 'Pedido retirado!' : 'Pedido registrado!'}</h1>
+      <p class="forte pedido-numero">Pedido ${esc(pedido.id)}</p>
     </div>
 
     ${
@@ -96,13 +78,20 @@ export async function montarPedido() {
         <button class="btn" type="button" id="btn-copiar-codigo">${icone('copiar', 18)} Copiar código</button>
         <button class="btn btn--claro" type="button" id="btn-imprimir">${icone('lista', 18)} Imprimir</button>
       </div>
-    </div>
+    </div>` : ''}
+    <dl class="pedido-resumo painel-dados">
+      <div><dt>Status</dt><dd><span class="selo ${corStatus(pedido.status)}">${esc(nomeStatus(pedido.status))}</span></dd></div>
+      <div><dt>Total</dt><dd><strong>${moeda(pedido.total)}</strong></dd></div>
+      <div><dt>Pagamento</dt><dd>${esc(pedido.pagamento)}</dd></div>
+    </dl>
 
-    <div class="mensagem mensagem--alerta mb-3">
-      ${icone('info', 18)}
-      <span>${pedido.pago ? 'Pagamento confirmado. Apresente o código para retirar seu pedido.' : 'Código protegido pelo servidor. A retirada exige pagamento confirmado pela loja.'}</span>
-    </div>`
-        : retirada ? `<div class="mensagem mb-3" role="status">${pedido.retiradoEm ? 'Retirada registrada em ' + esc(dataHora(pedido.retiradoEm)) + '. Este código foi encerrado.' : 'Código indisponível para este pedido.'}</div>` : `
+    ${retirada ? `
+      <p class="pedido-orientacao">${
+        pedido.status === 'cancelado' ? 'Este pedido foi cancelado e não está disponível para retirada.' :
+        pedido.retiradoEm ? 'Retirada registrada em ' + esc(dataHora(pedido.retiradoEm)) + '. Este código foi encerrado.' :
+        pedido.codigoRetirada ? 'Apresente o código no balcão. A entrega dos produtos exige pagamento confirmado pela loja.' :
+        'Código indisponível para este pedido.'
+      }</p>` : `
     <div class="painel-dados mb-3">
       <h3>${icone('caminhao', 20)} Entrega</h3>
       <div class="painel-dados__linha"><span class="rot">Endereço</span><span class="val">${esc([pedido.entrega.endereco.rua,pedido.entrega.endereco.numero,pedido.entrega.endereco.complemento,pedido.entrega.endereco.bairro,pedido.entrega.endereco.cidade,pedido.entrega.endereco.estado].filter(Boolean).join(', '))}</span></div>
@@ -118,8 +107,9 @@ export async function montarPedido() {
     ${retirada && pedido.status !== 'cancelado' ? localRetirada() : ''}
 
     <div class="detalhe-pedido">
-      <div class="painel-dados">
-        <h3>Itens do pedido</h3>
+      ${cartaoPedido('Itens do pedido', 'caixa',
+        `${new Set(pedido.itens.map(i => i.id)).size} produtos diferentes · ${pedido.itens.reduce((total, i) => total + i.qtd, 0)} unidades`,
+        'Ver pedido', 'Recolher pedido', `
         ${pedido.itens.map((i) => linhaProduto(i)).join('')}
         <div class="painel-dados__linha mt-2"><span class="rot">Subtotal</span><span class="val">${moeda(pedido.subtotal)}</span></div>
         ${pedido.desconto > 0 ? `<div class="painel-dados__linha"><span class="rot">Desconto</span><span class="val">− ${moeda(pedido.desconto)}</span></div>` : ''}
@@ -131,19 +121,18 @@ export async function montarPedido() {
         <div class="painel-dados__linha" style="font-size:1.1rem">
           <span class="rot forte">Total</span><span class="val forte">${moeda(pedido.total)}</span>
         </div>
-      </div>
-
-      <div class="painel-dados">
-        <h3>Dados do pedido</h3>
+      `)}
+      ${cartaoPedido('Dados do pedido', 'lista', 'Identificação e informações da compra.',
+        'Ver detalhes', 'Recolher detalhes', `
         <div class="painel-dados__linha"><span class="rot">Número do pedido</span><span class="val forte">${esc(pedido.id)}</span></div>
         <div class="painel-dados__linha"><span class="rot">Cliente</span><span class="val">${esc(pedido.cliente.nome)}</span></div>
-        <div class="painel-dados__linha"><span class="rot">Telefone</span><span class="val">${esc(pedido.cliente.telefone)}</span></div>
-        <div class="painel-dados__linha"><span class="rot">E-mail</span><span class="val">${esc(pedido.cliente.email)}</span></div>
+        ${pedido.cliente.telefone ? `<div class="painel-dados__linha"><span class="rot">Telefone</span><span class="val">${esc(pedido.cliente.telefone)}</span></div>` : ''}
+        ${pedido.cliente.email ? `<div class="painel-dados__linha"><span class="rot">E-mail</span><span class="val">${esc(pedido.cliente.email)}</span></div>` : ''}
         <div class="painel-dados__linha"><span class="rot">Data</span><span class="val">${dataHora(pedido.criadoEm)}</span></div>
         <div class="painel-dados__linha"><span class="rot">Forma</span><span class="val">${retirada ? 'Retirada na loja' : 'Entrega em casa'}</span></div>
         <div class="painel-dados__linha"><span class="rot">Pagamento</span><span class="val">${esc(pedido.pagamento)}</span></div>
         <div class="painel-dados__linha"><span class="rot">Status</span><span class="val"><span class="selo ${corStatus(pedido.status)}">${esc(nomeStatus(pedido.status))}</span></span></div>
-      </div>
+      `)}
     </div>
 
     <div class="hero__ctas mt-4" style="justify-content:center">
@@ -182,10 +171,55 @@ export async function montarPedido() {
     });
   }
 
+  // O comprovante impresso inclui também os detalhes recolhidos na tela.
+  let recolhidos = [];
+  window.addEventListener('beforeprint', () => {
+    recolhidos = [...alvo.querySelectorAll('.pedido-cartao:not([open])')];
+    recolhidos.forEach(cartao => { cartao.open = true; });
+  });
+  window.addEventListener('afterprint', () => {
+    recolhidos.forEach(cartao => { cartao.open = false; });
+    recolhidos = [];
+  });
+
   const btnImprimir = document.getElementById('btn-imprimir');
   if (btnImprimir) btnImprimir.addEventListener('click', () => window.print());
 
+  alvo.querySelectorAll('.pedido-cartao').forEach(ligarCartao);
   prepararRevelar();
+}
+
+function cartaoPedido(titulo, simbolo, descricao, abrir, fechar, conteudo) {
+  return `<details class="pedido-cartao painel-dados">
+    <summary>
+      <span class="pedido-cartao__icone">${icone(simbolo, 22)}</span>
+      <span class="pedido-cartao__cabecalho"><strong>${titulo}</strong><small>${descricao}</small></span>
+      <span class="pedido-cartao__acao"><span class="pedido-cartao__abrir">${abrir}</span><span class="pedido-cartao__fechar">${fechar}</span>${icone('setaBaixo', 15)}</span>
+    </summary>
+    <div class="pedido-cartao__conteudo">${conteudo}</div>
+  </details>`;
+}
+
+function ligarCartao(cartao) {
+  const resumo = cartao.querySelector('summary');
+  const conteudo = cartao.querySelector('.pedido-cartao__conteudo');
+  let animacao;
+  resumo.addEventListener('click', (event) => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !conteudo.animate) return;
+    event.preventDefault();
+    const abrir = animacao ? !animacao.abrindo : !cartao.open;
+    const alturaAtual = cartao.open ? conteudo.getBoundingClientRect().height : 0;
+    animacao?.cancel();
+    cartao.open = true;
+    const alturaFinal = abrir ? conteudo.scrollHeight : 0;
+    animacao = conteudo.animate([{ height: alturaAtual + 'px' }, { height: alturaFinal + 'px' }],
+      { duration: 210, easing: 'ease-in-out' });
+    animacao.abrindo = abrir;
+    animacao.onfinish = () => {
+      cartao.open = abrir;
+      animacao = undefined;
+    };
+  });
 }
 
 /* Copia texto usando a API moderna, com alternativa antiga. */

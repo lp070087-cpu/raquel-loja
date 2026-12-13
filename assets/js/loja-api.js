@@ -19,7 +19,8 @@ export function carregarLoja() {
    if(has('state'))LOJA.estado=settings.state;
    if(has('openingHours'))LOJA.horario=[{dia:'Atendimento',hora:settings.openingHours}];
    enderecoPublicado = {
-     address:has('address'), neighborhood:has('neighborhood'), city:has('city'),
+     address:has('address'), number:has('number'), cnpj:has('cnpj'),
+     phone:has('phone'), whatsapp:has('whatsapp'), email:has('email'), neighborhood:has('neighborhood'), city:has('city'),
      state:has('state'), zipCode:has('zipCode'), hours:has('openingHours'),
      confirmed:settings.addressConfirmed==='true',
    };
