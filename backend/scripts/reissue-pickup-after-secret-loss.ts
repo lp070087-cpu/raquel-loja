@@ -5,7 +5,6 @@ import { pickupHash, reservePickupCode } from '../src/pickup.js';
 import { boundedDatabaseUrl } from '../src/database.js';
 import { decrypt, equal } from '../src/domain.js';
 
-const target = 'br-lucky-art-b6u83tc8';
 const fixtureTarget = 'br-misty-dust-b6f3vhbd';
 const evidence = z.object({
   adminId: z.string().min(1),
@@ -21,7 +20,7 @@ const evidence = z.object({
 async function run() {
   const [mode, manifest] = process.argv.slice(2);
   const rehearsal = mode === '--apply-qa';
-  if (!rehearsal && mode !== '--apply-production') throw new Error('EXPLICIT_MODE_REQUIRED');
+  if (!rehearsal) throw new Error('EXPLICIT_MODE_REQUIRED');
   const url = process.env.DATABASE_URL;
   const secret = process.env.RM_RECOVERY_NEW_SECRET;
   if (!url || !secret || secret.length < 32 || !manifest) throw new Error('RECOVERY_INPUT_REQUIRED');
@@ -29,8 +28,7 @@ async function run() {
   const db = new PrismaClient({ datasourceUrl: boundedDatabaseUrl(url), errorFormat: 'minimal' });
   try {
     const [branch] = await db.$queryRaw<{ id: string }[]>`SELECT current_setting('neon.branch_id', true) id`;
-    if (branch?.id !== (rehearsal ? fixtureTarget : target)) throw new Error('WRONG_NEON_BRANCH');
-    if (!rehearsal && input.tickets.length !== 4) throw new Error('FOUR_VERIFIED_ORDERS_REQUIRED');
+    if (branch?.id !== fixtureTarget) throw new Error('WRONG_NEON_BRANCH');
     const verified = new Map(input.tickets.map(ticket => [ticket.orderId, ticket]));
     if (verified.size !== input.tickets.length) throw new Error('DUPLICATE_ORDER');
     await db.$transaction(async tx => {

@@ -4,17 +4,20 @@ import {api} from './api.js';
 import {esc,moeda} from './utils.js';
 export async function montarAtendimento(root,account) {
   root.innerHTML='<p role="status">Verificando acesso ao atendimento…</p>';
-  let user=account;try {
+  let user=account, requireOrderNumber=false;try {
     user??=(await api('/auth/me')).user;
     if(!['STAFF','ADMIN'].includes(user.role))throw new Error('Entre com sua conta individual autorizada da equipe.');
+    ({requireOrderNumber}=await api('/staff/pickup-options'));
   } catch(error){root.innerHTML=`<div class="mensagem mensagem--erro" role="alert">${esc(error.message)} <a href="login.html">Entrar como funcionário</a></div>`;return;}
   root.innerHTML=`<section class="bloco atendimento-real"><h2>Atendimento de retirada</h2><p>Pagamento realizado na retirada, diretamente na loja</p>
     <p>Digite o código apresentado pelo cliente para conferir os produtos e o total do pedido.</p><form id="atendimento-busca">
+    ${requireOrderNumber?`<div class="campo"><label class="campo__rotulo" for="atendimento-pedido">Número do pedido</label><input class="entrada" id="atendimento-pedido" maxlength="100" autocomplete="off" required></div>`:''}
     <div class="campo"><label class="campo__rotulo" for="atendimento-codigo">Código de retirada</label><input class="entrada" id="atendimento-codigo" inputmode="numeric" pattern="[0-9]{5}" minlength="5" maxlength="5" autocomplete="off" required></div>
     <button class="btn" type="submit">Consultar pedido</button></form><p id="atendimento-feedback" role="status" aria-live="polite"></p><div id="atendimento-resultado"></div></section>`;
   const form=root.querySelector('form'),feedback=root.querySelector('#atendimento-feedback'),result=root.querySelector('#atendimento-resultado');let order,code,receipt;
-  const queue=central(root,user);const codeField=form.querySelector('#atendimento-codigo');let timer,lastCode;
-  codeField.addEventListener('input',()=>{clearTimeout(timer);result.replaceChildren();receipt=null;order=null;lastCode=null;if(/^\d{5}$/.test(codeField.value))timer=setTimeout(()=>form.requestSubmit(),450);});
+  const queue=central(root,user);const codeField=form.querySelector('#atendimento-codigo');
+  const orderField=form.querySelector('#atendimento-pedido');let timer,lastCode;
+  form.addEventListener('input',()=>{clearTimeout(timer);result.replaceChildren();receipt=null;order=null;lastCode=null;if(/^\d{5}$/.test(codeField.value)&&(!orderField||orderField.value.trim()))timer=setTimeout(()=>form.requestSubmit(),450);});
   const names={CASH:'Dinheiro',PIX:'Pix presencial',CARD:'Cartão na maquininha',ON_PICKUP:'Definido no balcão'};
   function draw(){
     const closed=['COMPLETED','CANCELLED'].includes(order.status);
@@ -27,7 +30,7 @@ export async function montarAtendimento(root,account) {
     ${order.pickedUpAt?`<p>Entrega registrada em ${esc(new Date(order.pickedUpAt).toLocaleString('pt-BR'))}.</p>`:''}`;
   }
   result.addEventListener('change',()=>{const b=result.querySelector('[data-balcao="complete"]');if(b)b.disabled=!(order.paymentStatus==='PAID'||result.querySelector('#atendimento-metodo')?.value);});
-  async function lookup(){const data=await api('/staff/orders/lookup',{method:'POST',body:{code}});order=data.order;queue.open(order.id);draw();bindRecibos(result,order);}
+  async function lookup(){const data=await api('/staff/orders/lookup',{method:'POST',body:{code,identifier:orderField?.value.trim()||undefined}});order=data.order;queue.open(order.id);draw();bindRecibos(result,order);}
   async function busy(fn){codeField.disabled=true;for(const b of root.querySelectorAll('.atendimento-real button'))b.disabled=true;feedback.textContent='Consultando o servidor…';try{await fn();feedback.textContent='Operação confirmada pelo servidor.';}catch(e){lastCode=null;feedback.textContent=e.message;result.querySelectorAll('[data-balcao]').forEach(b=>b.disabled=true);}finally{codeField.disabled=false;for(const b of form.querySelectorAll('button'))b.disabled=false;}}
   form.addEventListener('submit',e=>{e.preventDefault();clearTimeout(timer);if(codeField.disabled||!form.reportValidity())return;if(lastCode===codeField.value&&order)return;code=codeField.value;lastCode=code;result.innerHTML='';busy(()=>lookup());});
   result.addEventListener('click',e=>{

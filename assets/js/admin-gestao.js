@@ -320,6 +320,27 @@ function bindOrders(root,refresh) {
       let area=root.querySelector('[data-editor]');
       if(!area){area=document.createElement('div');root.prepend(area);}
       area.innerHTML=`<section class="painel admin-editor"><div class="painel__corpo"><h2>Pedido ${esc(order.orderNumber)}</h2><p>${esc(order.user?.name||'Cliente')} · ${dataEquipe(order.createdAt)}</p><p>Situação: ${esc(statusPedido(order.status))} · Pagamento: ${order.paymentStatus==='PAID'?'recebido':'pendente'}</p>${tabelaEquipe(['Produto / SKU','Quantidade','Preço unitário','Total'],order.items.map(i=>[`${esc(i.nameSnapshot)}<br>${esc(i.skuSnapshot)}`,esc(i.quantity),money(i.unitPriceCents),money(i.totalCents)]))}<p>Subtotal: ${money(order.subtotalCents)} · Desconto: ${money(order.discountCents)} · Frete: ${money(order.shippingCents)}</p><p><strong>Total: ${money(order.totalCents)}</strong></p><div class="admin-actions"><a class="btn" href="#atendimento">Atender com código do cliente</a>${order.status==='PENDING'?button('status-order',order.id,'Confirmar preparação'):order.status==='CONFIRMED'?button('status-order',order.id,'Marcar pronto para retirada'):''}<button class="btn btn--contorno" type="button" data-close-order>Fechar detalhes</button></div><div data-status-form></div>${reciboAcoes(order)}</div></section>`;
+      if(order.pickupRecoveryRequired){
+        const link=area.querySelector('a[href="#atendimento"]');
+        link.outerHTML=`<p role="status">Retirada bloqueada até a verificação presencial do titular.</p>${button('reissue-pickup',order.id,'Reemitir código')}`;
+        area.querySelector('[data-reissue-pickup]').addEventListener('click',()=>{
+          const slot=area.querySelector('[data-status-form]');
+          slot.innerHTML='<div data-editor></div>';
+          editor(slot,'Reemitir código de retirada',
+            '<p>Confira a identificação do titular e o comprovante deste pedido presencialmente. Entregue o novo código somente ao titular.</p>'+
+            '<label><input type="checkbox" name="verified" required> Conferi o titular e o comprovante no balcão</label>'+
+            input('reference','Referência interna da conferência','','required minlength="4" maxlength="60" pattern="[A-Za-z0-9-]+"')+password(),
+            async(data,form)=>{
+              const {pickupCode}=await api('/admin/orders/'+encodeURIComponent(order.id)+'/reissue-pickup',{
+                method:'POST',body:{verifiedInPerson:data.verified==='on',reference:data.reference,currentPassword:data.currentPassword}
+              });
+              form.closest('dialog').close();
+              const status=area.querySelector('[role=status]');
+              status.textContent='Código reemitido: '+pickupCode+'. Entregue-o somente ao titular presente.';
+              area.querySelector('[data-reissue-pickup]').remove();
+            },'Registrar e reemitir');
+        });
+      }
       if(order.fulfillmentType==='DELIVERY'){
  const a=order.addressSnapshot||{},link=area.querySelector('a[href="#atendimento"]')
  link.outerHTML=`<p>Entrega · ${esc(a.address)} · CEP ${esc(a.zip)} · ${esc(a.contact)}</p>${!['CANCELLED','COMPLETED'].includes(order.status)?button('deliver',order.id,'Confirmar recebimento e entrega')+button('cancel-delivery',order.id,'Cancelar entrega'):''}`

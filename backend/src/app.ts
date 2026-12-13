@@ -7,7 +7,7 @@ import rateLimit from '@fastify/rate-limit';
 import { Prisma, PrismaClient } from '@prisma/client';
 import argon2 from 'argon2';
 import nodemailer from 'nodemailer';
-import { reservePickupCode, pickupHash } from './pickup.js';
+import { reservePickupCode, pickupHash, pickupRecoveryRequired } from './pickup.js';
 import { z } from 'zod';
 import { ApiError, hash, token, equal, csrfToken, csrfValid, decrypt, discountFor, publicUser, publicProduct } from './domain.js';
 import * as v from './validation.js';
@@ -21,6 +21,7 @@ export interface Config {
     production: boolean;
     secret: string;
     trustProxy?: boolean;
+    pickupRecovery?: boolean;
     mail?: {
         host: string;
         port: number;
@@ -546,9 +547,10 @@ export async function buildApp(db: PrismaClient, config: Config) {
         return {orders:await db.order.findMany({where:{guestHash:hash(raw)},select:{id:true,orderNumber:true},orderBy:{createdAt:'desc'},take:20})}
     })
     function orderResponse(o: any) {
+        const recoveryRequired = pickupRecoveryRequired(o, config.secret, !!config.pickupRecovery);
         const { guestHash,idempotencyKey,pickupCodeEncrypted, pickupCodeHash, pickupAttempts, pickupLockedUntil, ...rest } = o;
         return {
-            ...rest, pickupCode: pickupCodeEncrypted && !o.pickedUpAt && !['CANCELLED','COMPLETED'].includes(o.status) ? decrypt(pickupCodeEncrypted, config.secret) : null, paymentNotice: o.paymentStatus === 'PAID' ? 'Pagamento confirmado.' : 'Pagamento realizado na retirada, diretamente na loja', shippingNotice: 'Frete por transportadora ainda não integrado.'
+            ...rest, pickupRecoveryRequired: recoveryRequired, pickupCode: !recoveryRequired && pickupCodeEncrypted && !o.pickedUpAt && !['CANCELLED','COMPLETED'].includes(o.status) ? decrypt(pickupCodeEncrypted, config.secret) : null, paymentNotice: o.paymentStatus === 'PAID' ? 'Pagamento confirmado.' : 'Pagamento realizado na retirada, diretamente na loja', shippingNotice: 'Frete por transportadora ainda não integrado.'
         };
     }
     app.get('/api/orders', async (req) => {
@@ -669,6 +671,7 @@ export async function buildApp(db: PrismaClient, config: Config) {
             const order=rows[0];
             if(!order) return {error:404,code:'NOT_FOUND'};
             if(order.fulfillmentType!=='PICKUP'||order.pickedUpAt||['CANCELLED','COMPLETED','SHIPPED'].includes(order.status)) return {error:409,code:'PICKUP_UNAVAILABLE'};
+            if(pickupRecoveryRequired(order,config.secret,!!config.pickupRecovery))return {error:409,code:'PICKUP_RECOVERY_REQUIRED'};
             if(order.paymentStatus!=='PAID') return {error:409,code:'PAYMENT_REQUIRED'};
             const now=new Date();
             if(order.pickupLockedUntil && order.pickupLockedUntil>now) return {error:429,code:'PICKUP_LOCKED'};
@@ -686,8 +689,8 @@ export async function buildApp(db: PrismaClient, config: Config) {
         if('error' in result) throw new ApiError(result.error!,result.code!,'Retirada não autorizada. Confira pedido, pagamento e código ou aguarde o desbloqueio.');
         return {pickup:result};
     });
-    registerCounter(app,db,auth,config.secret);
-    registerAdmin(app,db,auth);
+    registerCounter(app,db,auth,config.secret,!!config.pickupRecovery);
+    registerAdmin(app,db,auth,config.secret,!!config.pickupRecovery);
     registerTerminal(app,db,auth,config.production);
     return app;
 }

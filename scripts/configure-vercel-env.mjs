@@ -6,7 +6,9 @@ const root=new URL('../',import.meta.url);
 const report={applied:false,productionDatabaseWrites:false,variables:[]};
 try{
  const config=JSON.parse(await readFile(new URL('config/deployment.json',root),'utf8'));
- const local=parse(await readFile(new URL('backend/.env',root),'utf8'));
+ const local=parse(await readFile(new URL('backend/.env',root),'utf8').catch(error=>{if(error.code==='ENOENT')return '';throw error}));
+ const pickupRecovery=process.argv.includes('--pickup-recovery');
+ local.DATABASE_URL=process.env.RM_PRODUCTION_DATABASE_URL||local.DATABASE_URL;
  const auth=JSON.parse(await readFile(process.env.APPDATA+'/com.vercel.cli/Data/auth.json','utf8'));
  const headers={Authorization:'Bearer '+auth.token,'Content-Type':'application/json'};
  const api='https://api.vercel.com/v10/projects/'+config.vercelProjectId+'/env?teamId='+config.vercelTeamId;
@@ -27,22 +29,22 @@ try{
  let productionSecret;
  if(!hasProduction('SESSION_SECRET')){
   const backup=new URL('backend/.env.vercel.production.local',root);
-  try{productionSecret=parse(await readFile(backup,'utf8')).SESSION_SECRET;}catch{}
+  try{productionSecret=parse(await readFile(process.env.RM_PRODUCTION_SECRET_FILE || backup,'utf8')).SESSION_SECRET;}catch{}
   if(!productionSecret||productionSecret.length<32)throw new Error('VERIFIED_PRODUCTION_SESSION_SECRET_REQUIRED');
-  const {decrypt,equal}=await import('../backend/dist/src/domain.js');
-  const {pickupHash}=await import('../backend/dist/src/pickup.js');
+  const {pickupRecoveryRequired}=await import('../backend/dist/src/pickup.js');
   const db=new PrismaClient({datasourceUrl:local.DATABASE_URL,errorFormat:'minimal'});
   try{
    const pending=await db.order.findMany({
     where:{fulfillmentType:'PICKUP',pickedUpAt:null,status:{in:['PENDING','READY','CONFIRMED']},pickupCodeEncrypted:{not:null}},
-    select:{id:true,pickupCodeHash:true,pickupCodeEncrypted:true}
+    select:{id:true,fulfillmentType:true,status:true,pickedUpAt:true,pickupCodeHash:true,pickupCodeEncrypted:true}
    });
+   let blocked=0;
    for(const order of pending){
-    const code=decrypt(order.pickupCodeEncrypted,productionSecret);
     const reservation=await db.pickupCodeReservation.findUnique({where:{codeHash:order.pickupCodeHash}});
-    if(!/^\d{5}$/.test(code)||!equal(pickupHash(code,productionSecret),order.pickupCodeHash)
-       ||reservation?.orderId!==order.id||reservation.consumedAt)throw new Error('ACTIVE_PICKUP_CODES_NOT_VERIFIED');
+    if(reservation?.orderId!==order.id||reservation.consumedAt)throw new Error('ACTIVE_PICKUP_CODES_NOT_VERIFIED');
+    if(pickupRecoveryRequired(order,productionSecret,true))blocked++;
    }
+   if(pickupRecovery ? blocked!==4 : blocked!==0)throw new Error('ACTIVE_PICKUP_CODES_NOT_VERIFIED');
   }catch{throw new Error('ACTIVE_PICKUP_CODES_NOT_VERIFIED');}finally{await db.$disconnect();}
  }
  const pixKey=process.env.RM_VERIFIED_PRODUCTION_PIX_KEY;
@@ -53,7 +55,10 @@ try{
  if(!productionOnly&&(!local.SESSION_SECRET||local.SESSION_SECRET.length<32))throw new Error('TESTING_SESSION_SECRET_REQUIRED');
  for(const [target,url,id,branch]of targets){
   const values={DATABASE_URL:url,DATABASE_BRANCH:branch,NEON_BRANCH_ID:id,SESSION_SECRET:target==='production'?productionSecret:local.SESSION_SECRET,FRONTEND_URL:config.frontendUrl,FRONTEND_ORIGINS:config.frontendUrl,NODE_ENV:'production'};
-  if(target==='production')values.PIX_KEY=pixKey;
+  if(target==='production'){
+   values.PIX_KEY=pixKey;
+   if(pickupRecovery)values.PICKUP_RECOVERY_MODE='1';
+  }
   for(const [key,value]of Object.entries(values)){
    if(existing.some(e=>e.key===key&&e.target?.includes(target))){report.variables.push({key,target,status:'preserved-existing'});continue;}
    if(!value)throw new Error('MISSING_REQUIRED_VALUE');

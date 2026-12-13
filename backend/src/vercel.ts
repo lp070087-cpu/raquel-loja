@@ -27,7 +27,7 @@ export function serverlessConfig(env:NodeJS.ProcessEnv){
   frontendUrl='https://'+env.VERCEL_URL;origins.push(frontendUrl);
  }
  if(!frontendUrl||new URL(frontendUrl).protocol!=='https:'||!origins.length||origins.some(v=>new URL(v).origin!==v||!v.startsWith('https://')))throw new Error('HTTPS_ORIGINS_REQUIRED');
- const config:Config={origins:[...new Set(origins)],frontendUrl,production:true,secret:env.SESSION_SECRET,trustProxy:env.VERCEL==='1'};
+ const config:Config={origins:[...new Set(origins)],frontendUrl,production:true,secret:env.SESSION_SECRET,trustProxy:env.VERCEL==='1',pickupRecovery:env.PICKUP_RECOVERY_MODE==='1'};
  if(env.SMTP_HOST&&env.SMTP_USER&&env.SMTP_PASSWORD&&env.SMTP_FROM)config.mail={host:env.SMTP_HOST,port:Number(env.SMTP_PORT||587),user:env.SMTP_USER,pass:env.SMTP_PASSWORD,from:env.SMTP_FROM};
  return {databaseUrl:boundedDatabaseUrl(env.DATABASE_URL),branchId:env.NEON_BRANCH_ID,config};
 }

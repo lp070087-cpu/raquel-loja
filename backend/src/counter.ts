@@ -2,14 +2,15 @@ import type {FastifyInstance} from 'fastify';
 import type {PrismaClient,Prisma} from '@prisma/client';
 import {z} from 'zod';
 import {ApiError,equal} from './domain.js';
-import {pickupHash} from './pickup.js';
+import {pickupHash,pickupRecoveryRequired} from './pickup.js';
 const codeInput=z.string().regex(/^\d{5}$/);
 const limited={config:{rateLimit:{max:15,timeWindow:'15 minutes',keyGenerator:(r:any)=>`${r.ip}:${r.params?.id||'lookup'}`}}};
-export function registerCounter(app:FastifyInstance,db:PrismaClient,auth:(r:any)=>Promise<any>,secret:string) {
+export function registerCounter(app:FastifyInstance,db:PrismaClient,auth:(r:any)=>Promise<any>,secret:string,recovery=false) {
  async function staff(req:any){const s=await auth(req);if(!['STAFF','ADMIN'].includes(s.user.role))throw new ApiError(403,'FORBIDDEN','Atendimento restrito à equipe autorizada.');return s;}
  async function locked(tx:Prisma.TransactionClient,identifier:string,code:string){
    const rows=await tx.$queryRaw<any[]>`SELECT * FROM "Order" WHERE "id"=${identifier} OR "orderNumber"=${identifier} FOR UPDATE`;
    const o=rows[0];if(!o)return {error:404,code:'NOT_FOUND'};
+   if(pickupRecoveryRequired(o,secret,recovery))return {error:409,code:'PICKUP_RECOVERY_REQUIRED'};
    if(o.pickupLockedUntil && o.pickupLockedUntil>new Date())return {error:429,code:'PICKUP_LOCKED'};
    if(!equal(o.pickupCodeHash||'',pickupHash(code,secret))){
      const attempts=o.pickupLockedUntil?1:o.pickupAttempts+1;
@@ -18,9 +19,11 @@ export function registerCounter(app:FastifyInstance,db:PrismaClient,auth:(r:any)
    }
    return {order:o};
  }
- function checked(result:any){if(result.error)throw new ApiError(result.error,result.code,'Confira pedido, código e situação do atendimento.');return result;}
+ function checked(result:any){if(result.code==='PICKUP_RECOVERY_REQUIRED')throw new ApiError(409,result.code,'Retirada bloqueada. A administração deve verificar o titular presencialmente.');if(result.error)throw new ApiError(result.error,result.code,'Confira pedido, código e situação do atendimento.');return result;}
+ app.get('/api/staff/pickup-options',async req=>{await staff(req);return {requireOrderNumber:recovery};});
  app.post('/api/staff/orders/lookup',limited,async req=>{
    await staff(req);const input=z.object({identifier:z.string().trim().min(1).max(100).optional(),code:codeInput}).strict().parse(req.body);
+   if(recovery&&!input.identifier)throw new ApiError(400,'ORDER_IDENTIFIER_REQUIRED','Informe o número do pedido e o código de retirada.');
    const result=await db.$transaction(async tx=>{
      // The reserved HMAC is unique across orders; never search by plaintext code.
      const reservation=input.identifier?null:await tx.pickupCodeReservation.findUnique({where:{codeHash:pickupHash(input.code,secret)},select:{orderId:true}});

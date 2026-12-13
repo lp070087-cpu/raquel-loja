@@ -12,8 +12,9 @@ describe.skipIf(process.env.RUN_DATABASE_INTEGRATION!=='true')('Real counter pay
  const prefix=('counter-'+Date.now()+'-'+token().slice(0,5)).toLowerCase(),users:string[]=[];
  const config={origins:['http://localhost:8000'],frontendUrl:'http://localhost:8000',production:false,secret:process.env.SESSION_SECRET!};
  let app:Awaited<ReturnType<typeof buildApp>>,a:any,b:any,staff:any,ip=1;
- async function client(suffix:string){let cookie='';const r=await app.inject({url:'/api/auth/csrf'});const csrf=r.json().csrfToken;
+ async function client(suffix:string,existingId?:string){let cookie='';const r=await app.inject({url:'/api/auth/csrf'});const csrf=r.json().csrfToken;
   const c={id:'',async req(method:any,path:string,payload?:any){const res=await app.inject({method,url:'/api'+path,remoteAddress:`192.0.2.${++ip%250+1}`,headers:{origin:config.frontendUrl,cookie:`raquel_csrf=${csrf};${cookie}`,'x-csrf-token':csrf},payload});const s=res.cookies.find(c=>c.name==='raquel_session');if(s)cookie='raquel_session='+s.value;return res;}};
+  if(existingId){const login=await c.req('POST','/auth/login',{email:`${prefix}-${suffix}@example.test`,password:'controlled-counter-password-123'});expect(login.statusCode).toBe(200);c.id=existingId;return c;}
   const reg=await c.req('POST','/auth/register',{name:'Counter Test',email:`${prefix}-${suffix}@example.test`,phone:'81999999999',password:'controlled-counter-password-123'});expect(reg.statusCode).toBe(201);c.id=reg.json().user.id;users.push(c.id);return c;
  }
  async function order(client=a){expect((await client.req('PUT','/cart/items/'+prefix,{quantity:1})).statusCode).toBe(200);const r=await client.req('POST','/orders',{fulfillmentType:'PICKUP',idempotencyKey:token()});expect(r.statusCode).toBe(201);return r.json().order;}
@@ -106,4 +107,35 @@ describe.skipIf(process.env.RUN_DATABASE_INTEGRATION!=='true')('Real counter pay
    expect((await db.user.findUniqueOrThrow({where:{id:b.id}})).role).toBe('CUSTOMER');
    await expect(setStaffAccess(db,'missing-controlled@example.test','STAFF')).rejects.toThrow('ACCOUNT_UNAVAILABLE');
  });
+ it('holds only legacy pickup, then reissues it after in-person verification with an audit trail',async()=>{
+   const prior=await order();
+   const owner=await client('recovery-admin');
+   await db.user.update({where:{id:owner.id},data:{role:'ADMIN'}});
+   const old=await db.order.findUniqueOrThrow({where:{id:prior.id}});
+   const replacementSecret=token();
+   await app.close();
+   app=await buildApp(db,{...config,secret:replacementSecret,pickupRecovery:true});
+   const customer=await client('a',a.id), operator=await client('staff',staff.id), manager=await client('recovery-admin',owner.id);
+   const read=(await customer.req('GET','/orders/'+prior.id)).json().order;
+   expect(read).toMatchObject({pickupCode:null,pickupRecoveryRequired:true,totalCents:old.totalCents});
+   expect((await operator.req('POST','/staff/orders/lookup',{code:prior.pickupCode})).statusCode).toBe(400);
+   expect((await operator.req('POST','/staff/orders/lookup',{code:prior.pickupCode,identifier:prior.orderNumber})).json().error).toBe('PICKUP_RECOVERY_REQUIRED');
+   const endpoint='/admin/orders/'+prior.id+'/reissue-pickup';
+   const proof={currentPassword:'controlled-counter-password-123',verifiedInPerson:true,reference:'TEST-001'};
+   expect((await operator.req('POST',endpoint,proof)).statusCode).toBe(403);
+   expect((await manager.req('POST',endpoint,{...proof,verifiedInPerson:false})).statusCode).toBe(400);
+   const first=await manager.req('POST',endpoint,proof);
+   expect(first.statusCode).toBe(200);
+   const {pickupCode}=first.json();
+   expect(pickupCode).toMatch(/^\d{5}$/);
+   expect((await manager.req('POST',endpoint,proof)).statusCode).toBe(409);
+   const after=(await customer.req('GET','/orders/'+prior.id)).json().order;
+   expect(after).toMatchObject({pickupCode,pickupRecoveryRequired:false,totalCents:old.totalCents,paymentStatus:old.paymentStatus,status:old.status});
+   expect((await operator.req('POST','/staff/orders/lookup',{code:pickupCode,identifier:prior.orderNumber})).statusCode).toBe(200);
+   const fresh=await order(customer);
+   expect((await operator.req('POST','/staff/orders/lookup',{code:fresh.pickupCode,identifier:fresh.orderNumber})).statusCode).toBe(200);
+   expect(await db.orderEvent.count({where:{orderId:prior.id,actorId:owner.id,type:'PICKUP_CODE_REISSUED_AFTER_SECRET_LOSS'}})).toBe(1);
+   expect((await db.pickupCodeReservation.findUniqueOrThrow({where:{codeHash:old.pickupCodeHash!}})).consumedAt).not.toBeNull();
+ });
+
 });

@@ -1,3 +1,5 @@
+import { pickupRecoveryRequired, reservePickupCode } from './pickup.js';
+import { decrypt } from './domain.js';
 import {balance,policy,rules} from './operations.js'
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient, Prisma } from '@prisma/client';
@@ -73,7 +75,7 @@ function validateCoupon(c: any) {
     if (c.type === 'PERCENT' && c.value > 100 || c.startsAt && c.expiresAt && new Date(c.startsAt) >= new Date(c.expiresAt))
         throw new ApiError(400, 'VALIDATION', 'Confira percentual e datas do cupom.');
 }
-export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req: any) => Promise<any>) {
+export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req: any) => Promise<any>, secret: string, recovery = false) {
     function transaction<T>(run:(tx:Prisma.TransactionClient)=>Promise<T>):Promise<T>{return db.$transaction(run,{timeout:15000,maxWait:10000});}
     app.get('/api/pix/qr', {config:{rateLimit:{max:20,timeWindow:'1 minute'}}}, async (req, reply) => {
         const input=z.object({orderNumber:z.string().trim().min(1).max(50),amountCents:z.coerce.number().int().min(1).max(100000000).optional()}).parse(req.query);
@@ -488,7 +490,42 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
         });
         if (!order)
             throw new ApiError(404, 'NOT_FOUND', 'Pedido não encontrado.');
-        return { order: safeOrder(order) };
+        return { order: { ...safeOrder(order), pickupRecoveryRequired: pickupRecoveryRequired(order,secret,recovery) } };
+    });
+    app.post('/api/admin/orders/:id/reissue-pickup', limited, async req => {
+        await admin(req);
+        if (!recovery) throw new ApiError(404,'NOT_FOUND','Recuperação indisponível.');
+        const data = z.object({
+            currentPassword, verifiedInPerson: z.literal(true),
+            reference: z.string().trim().regex(/^[A-Za-z0-9-]{4,60}$/),
+        }).strict().parse(req.body);
+        const owner = await sensitive(req,data.currentPassword);
+        return transaction(async tx => {
+            const orderId = id(req);
+            const [order] = await tx.$queryRaw<{ id:string; userId:string|null; fulfillmentType:string; status:string;
+                pickedUpAt:Date|null; pickupCodeEncrypted:string|null; pickupCodeHash:string|null }[]>`
+                SELECT id,"userId","fulfillmentType",status,"pickedUpAt","pickupCodeEncrypted","pickupCodeHash"
+                FROM "Order" WHERE id=${orderId} FOR UPDATE`;
+            if (!order?.userId || !order.pickupCodeHash || !pickupRecoveryRequired(order,secret,true))
+                throw new ApiError(409,'PICKUP_RECOVERY_UNAVAILABLE','Este pedido não está aguardando recuperação.');
+            const retired = await tx.pickupCodeReservation.updateMany({
+                where:{codeHash:order.pickupCodeHash,orderId,consumedAt:null},
+                data:{orderId:null,consumedAt:new Date()},
+            });
+            if (retired.count !== 1)
+                throw new ApiError(409,'PICKUP_RECOVERY_UNAVAILABLE','A reserva original precisa ser conferida.');
+            const replacement = await reservePickupCode(tx,secret);
+            await tx.pickupCodeReservation.update({where:{codeHash:replacement.codeHash},data:{orderId}});
+            await tx.order.update({where:{id:orderId},data:{
+                pickupCodeHash:replacement.codeHash,pickupCodeEncrypted:replacement.encrypted,
+                pickupAttempts:0,pickupLockedUntil:null,
+            }});
+            await tx.orderEvent.create({data:{
+                orderId,actorId:owner.userId,type:'PICKUP_CODE_REISSUED_AFTER_SECRET_LOSS',
+                details:{verification:'in_person',reference:data.reference},
+            }});
+            return {pickupCode:decrypt(replacement.encrypted,secret)};
+        });
     });
     app.patch('/api/admin/orders/:id/status', limited, async (req) => {
         await admin(req);

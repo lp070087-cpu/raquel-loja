@@ -34,7 +34,7 @@ export async function montarPedido() {
       guest:!!remoto.guestName,id: remoto.orderNumber, criadoEm: remoto.createdAt,
       tipo: remoto.fulfillmentType === 'PICKUP' ? 'retirada' : 'entrega',
       status: ({ PENDING: 'aguardando-retirada', CONFIRMED: 'aguardando-retirada', READY: 'aguardando-retirada', READY_FOR_PICKUP: 'aguardando-retirada', SHIPPED: 'em-transito', COMPLETED: 'concluido', CANCELLED: 'cancelado' })[remoto.status] || remoto.status,
-      codigoRetirada: remoto.pickupCode || null,
+      codigoRetirada: remoto.pickupCode || null, recuperacaoRetirada: remoto.pickupRecoveryRequired === true,
       retiradoEm: remoto.pickedUpAt,
       cliente: { nome: perfil?.name || remoto.guestName || '', telefone: perfil?.phone || remoto.guestPhone || '', email: perfil?.email || '' },
       itens: remoto.items.map(i => ({ id: i.productId, nome: i.nameSnapshot, foto: i.imageUrl?.startsWith('/api/media/') ? apiBase + i.imageUrl.slice(4) : i.imageUrl || produtoPorId(i.productId)?.foto, preco: i.unitPriceCents / 100, qtd: i.quantity, subtotal: i.totalCents / 100 })),
@@ -90,6 +90,7 @@ export async function montarPedido() {
         pedido.status === 'cancelado' ? 'Este pedido foi cancelado e não está disponível para retirada.' :
         pedido.retiradoEm ? 'Retirada registrada em ' + esc(dataHora(pedido.retiradoEm)) + '. Este código foi encerrado.' :
         pedido.codigoRetirada ? 'Apresente o código no balcão. A entrega dos produtos exige pagamento confirmado pela loja.' :
+        pedido.recuperacaoRetirada ? 'A retirada está temporariamente bloqueada. Apresente sua identificação e o comprovante da compra no balcão para recuperar o código.' :
         'Código indisponível para este pedido.'
       }</p>` : `
     <div class="painel-dados mb-3">
