@@ -35,11 +35,11 @@ describe.skipIf(process.env.RUN_DATABASE_INTEGRATION!=='true')('Real counter pay
      expect(response.json().order).not.toHaveProperty('pickupCodeHash');
    }
    expect((await a.req('POST','/staff/orders/lookup',{code:first.pickupCode})).statusCode).toBe(403);
-   expect((await staff.req('POST','/staff/orders/lookup',{identifier:second.id,code:first.pickupCode})).statusCode).toBe(422);
+   expect((await staff.req('POST','/staff/orders/lookup',{identifier:second.id,code:first.pickupCode})).statusCode).toBe(403);
    expect((await staff.req('POST','/staff/orders/lookup',{code:'1234'})).statusCode).toBe(400);
  });
  for(const method of ['CASH','PIX','CARD'])it(`records ${method} at the counter and prevents duplicate payment`,async()=>{
-   const o=await order();const lookup=await staff.req('POST','/staff/orders/lookup',{identifier:o.orderNumber,code:o.pickupCode});expect(lookup.statusCode).toBe(200);expect(lookup.json().order.totalCents).toBe(3210);expect(lookup.json().order).not.toHaveProperty('pickupCodeHash');
+   const o=await order();const lookup=await staff.req('POST','/staff/orders/lookup',{code:o.pickupCode});expect(lookup.statusCode).toBe(200);expect(lookup.json().order.totalCents).toBe(3210);expect(lookup.json().order).not.toHaveProperty('pickupCodeHash');
    const responses=await Promise.all([1,2].map(()=>staff.req('POST',`/staff/orders/${o.id}/payment`,{code:o.pickupCode,method})));
    expect(responses.map(r=>r.statusCode).sort()).toEqual([200,409]);
    const payment=await db.counterPayment.findUniqueOrThrow({where:{orderId:o.id}});expect(payment.amountCents).toBe(3210);expect(payment.method).toBe(method);expect(payment.employeeId).toBe(staff.id);expect(payment.createdAt).toBeInstanceOf(Date);
@@ -95,7 +95,7 @@ describe.skipIf(process.env.RUN_DATABASE_INTEGRATION!=='true')('Real counter pay
    await app.close();app=await buildApp(db,config);
    const other=new PrismaClient({datasourceUrl:boundedDatabaseUrl(process.env.TEST_DATABASE_URL!)});
    try{expect((await other.counterPayment.findUniqueOrThrow({where:{orderId:o.id}})).method).toBe('PIX');}finally{await other.$disconnect();}
-   expect((await staff.req('POST','/staff/orders/lookup',{identifier:o.orderNumber,code:o.pickupCode})).json().order.paymentStatus).toBe('PAID');
+   expect((await staff.req('POST','/staff/orders/lookup',{code:o.pickupCode})).json().order.paymentStatus).toBe('PAID');
  });
  it('grants and revokes staff access without changing passwords and invalidates sessions',async()=>{
    const user=await db.user.findUniqueOrThrow({where:{id:b.id}});

@@ -163,7 +163,7 @@ describe.skipIf(process.env.RUN_DATABASE_INTEGRATION !== 'true')('Real ADMIN man
         expect(r.statusCode).toBe(201);
         order = r.json().order;
         expect((await admin.request('PATCH', `/admin/orders/${order.id}/status`, {
-            status: 'READY', currentPassword: password
+            status: 'READY'
         })).statusCode).toBe(200);
         const stored = await db.order.findUniqueOrThrow({ where: { id: order.id } });
         expect(stored.paymentStatus).toBe('PENDING');

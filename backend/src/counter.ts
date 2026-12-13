@@ -23,7 +23,7 @@ export function registerCounter(app:FastifyInstance,db:PrismaClient,auth:(r:any)
  app.get('/api/staff/pickup-options',async req=>{await staff(req);return {confirmRecipient:recovery};});
  app.post('/api/staff/orders/lookup',limited,async req=>{
    const operator=await staff(req);const input=z.object({identifier:z.string().trim().min(1).max(100).optional(),code:codeInput}).strict().parse(req.body);
-   if(recovery&&input.identifier&&operator.user.role!=='ADMIN')throw new ApiError(403,'FORBIDDEN','A busca excepcional é administrativa.');
+   if(input.identifier&&(!recovery||operator.user.role!=='ADMIN'))throw new ApiError(403,'FORBIDDEN','A busca excepcional é administrativa e está disponível durante a recuperação.');
    const result=await db.$transaction(async tx=>{
      // The reserved HMAC is unique across orders; never search by plaintext code.
      const reservation=input.identifier?null:await tx.pickupCodeReservation.findUnique({where:{codeHash:pickupHash(input.code,secret)},select:{orderId:true}});
