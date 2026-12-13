@@ -6,6 +6,7 @@ import { carregarCatalogo } from './catalogo-api.js';
 import { esc, moeda, icone } from './utils.js';
 import { MARCAS, modelosDaMarca, versoesDoModelo, anosDoModelo } from './dados.js';
 import { moto as motoStore, sincronizarConta, esquecerConta } from './carrinho.js';
+import { authBrand, authVisual, authField, authSubmit, authBusy, authError, listenAuthFields } from './auth-ui.js';
 
 const sections = { overview:'Visão geral', profile:'Meu perfil', addresses:'Endereços', motorcycles:'Minhas motos', favorites:'Favoritos', orders:'Meus pedidos', security:'Segurança' };
 const statusNames = { PENDING:'Aguardando atendimento', CONFIRMED:'Confirmado', PROCESSING:'Em preparação', READY:'Pronto para retirada', SHIPPED:'Enviado', DELIVERED:'Entregue', COMPLETED:'Concluído', CANCELLED:'Cancelado', PENDING_PAYMENT:'Pagamento pendente', PAID:'Pago', UNPAID:'Pendente' };
@@ -20,13 +21,14 @@ const password = (name='password',title='Senha',autocomplete='current-password')
 const empty = text => `<div class="conta-empty"><p>${text}</p><a class="btn btn--pequeno" href="catalogo.html">Explorar catálogo</a></div>`;
 const addressText = a => `${esc(a.street)}, ${esc(a.number)}${a.complement ? ` · ${esc(a.complement)}` : ''}<br>${esc(a.neighborhood)} · ${esc(a.city)}/${esc(a.state)}<br>CEP ${esc(a.zipCode)}`;
 const motorcycleText = m => `${esc(m.brand)} ${esc(m.model)} ${esc(m.version || '')} · ${esc(m.year)}`;
-function message(text='',error=false) { const el=root.querySelector('[data-message]'); if(el) { el.textContent=text; el.dataset.error=String(error); } }
+function message(text='',error=false) { const el=root.querySelector('[data-auth-message]')||root.querySelector('[data-message]'); if(el) { el.textContent=text; el.dataset.error=String(error); } }
 function frame(html) { root.innerHTML=`<div data-message class="conta-message" role="status" aria-live="polite"></div>${html}`; }
 function afterLogin() { const next=new URLSearchParams(location.search).get('next'); if(!next) return false; const target=new URL(next,location.href); if(target.origin===location.origin && !target.pathname.endsWith('/conta.html')) { location.assign(target.href); return true; } return false; }
 
 export async function montarConta() {
   root=document.getElementById('conta-container'); if(!root) return;
   root.addEventListener('click',handleClick); root.addEventListener('submit',handleSubmit);
+  listenAuthFields(root);
   window.addEventListener('raquel:session-expired',()=>{ if(user) { user=null; esquecerConta(); renderAuth(); message('Sua sessão expirou. Entre novamente para continuar.',true); } });
   root.addEventListener('change',event=>{ const form=event.target.closest('[data-form="motorcycle"]'); if(form && ['brand','model','version'].includes(event.target.name)) motorcycleOptions(form,event.target.name); });
   frame('<div class="conta-skeleton" aria-label="Carregando sua conta"></div><div class="conta-skeleton"></div>');
@@ -38,8 +40,20 @@ export async function montarConta() {
     renderAuth('reset');
     return;
   }
-  if(params.get('verify')) { try { await api('/auth/verify-email',{method:'POST',body:{token:params.get('verify')}}); history.replaceState(null,'','conta.html'); renderAuth(); message('E-mail verificado. Entre para continuar.'); } catch(error) { renderAuth(); message(error.message,true); } return; }
-  try { user=(await api('/auth/me')).user; } catch(error) { renderAuth(); if(error.status!==401) message(error.message,true); }
+  if(params.get('verify')) {
+    const token=params.get('verify');
+    history.replaceState(null,'',location.pathname);
+    renderAuth('verify'); message('Verificando seu e-mail…');
+    try { await api('/auth/verify-email',{method:'POST',body:{token}}); message('E-mail verificado. Entre para continuar.'); }
+    catch(error) { message(error.message,true); }
+    return;
+  }
+  const mode={cadastro:'register',recuperar:'forgot'}[params.get('modo')];
+  try {
+    user=(await api('/auth/me')).user;
+    if(!user||mode)renderAuth(mode);
+  } catch(error) { renderAuth(mode); if(error.status!==401) message(error.message,true); }
+  if(mode)return;
   if(user) await initializeAccount();
 }
 async function initializeAccount() {
@@ -50,11 +64,39 @@ async function initializeAccount() {
   if(synchronizationError) message(`Sua conta está conectada, mas o carrinho não foi sincronizado. ${synchronizationError.message}`,true);
 }
 function renderAuth(mode='login') {
-  const register=mode==='register', forgot=mode==='forgot', reset=mode==='reset';
-  frame(`<div class="conta-card conta-auth"><h2>${register?'Crie sua conta':forgot?'Recuperar acesso':reset?'Definir nova senha':'Bom ter você de volta'}</h2><p class="conta-note">${forgot?'Se o endereço estiver cadastrado, enviaremos instruções quando o serviço de e-mail estiver disponível.':reset?'Escolha uma senha com pelo menos 10 caracteres.':'Acesse seus pedidos e salve as peças certas para a sua moto.'}</p><form class="conta-form" data-form="${mode}">${register?field('name','Nome completo','','required minlength="2" maxlength="100" autocomplete="name"'):''}${!reset?field('email','E-mail','','type="email" required maxlength="254" autocomplete="email"'):''}${register?field('phone','Telefone','','type="tel" required minlength="10" maxlength="20" autocomplete="tel"'):''}${!forgot?password('password',reset?'Nova senha':'Senha',register||reset?'new-password':'current-password'):''}${register?'<span class="conta-note">Use ao menos 10 caracteres. Nunca compartilhe sua senha.</span>':''}${mode==='login'?'<label class="conta-check"><input type="checkbox" name="remember"> Manter conectado neste dispositivo</label>':''}<button class="btn" type="submit">${register?'Criar conta':forgot?'Solicitar recuperação':reset?'Salvar nova senha':'Entrar'}</button></form><div class="conta-links">${mode!=='login'?'<button class="conta-link" data-auth="login">Já tenho conta</button>':'<button class="conta-link" data-auth="register">Criar uma conta</button><button class="conta-link" data-auth="forgot">Esqueci minha senha</button>'}</div></div>`);
+  const register=mode==='register', forgot=mode==='forgot', reset=mode==='reset', verify=mode==='verify';
+  const {title,description,submit}={
+    login:{title:'Entre na sua conta',description:'Acompanhe seus pedidos e salve suas peças favoritas.',submit:'Entrar'},
+    register:{title:'Crie sua conta',description:'Reúna seus pedidos e suas motos em um só lugar.',submit:'Criar minha conta'},
+    forgot:{title:'Recuperar senha',description:'Informe o e-mail da sua conta para solicitar instruções de recuperação.',submit:'Solicitar recuperação'},
+    reset:{title:'Definir nova senha',description:'Escolha uma nova senha para voltar a acessar sua conta.',submit:'Salvar nova senha'},
+    verify:{title:'Verificação de e-mail',description:'Confira a situação da verificação da sua conta.'},
+  }[mode];
+  const fields=[
+    register&&authField({id:'nome-cliente',name:'name',label:'Nome completo',icon:'usuarios',attrs:'minlength="2" maxlength="100" autocomplete="name"'}),
+    !reset&&authField({id:'email-cliente',name:'email',label:'E-mail',type:'email',icon:'email',attrs:`maxlength="254" autocomplete="${mode==='login'?'username':'email'}"`}),
+    register&&authField({id:'telefone-cliente',name:'phone',label:'Telefone',type:'tel',icon:'telefone',attrs:'minlength="10" maxlength="20" autocomplete="tel"'}),
+    !forgot&&authField({id:'senha-cliente',name:'password',label:reset?'Nova senha':'Senha',type:'password',icon:'chave',attrs:`minlength="10" maxlength="128" autocomplete="${register||reset?'new-password':'current-password'}"`,hint:register||reset?'Use pelo menos 10 caracteres.':''}),
+  ].filter(Boolean).join('');
+  const feedback='<p class="rm-auth__message" data-auth-message role="status" aria-live="polite"></p>';
+  document.body.classList.add('rm-auth-active');
+  frame(`<div class="rm-auth rm-auth--customer">${authVisual()}<div class="rm-auth__side"><section class="rm-auth__main">
+    ${authBrand()}<div class="rm-auth__panel"><h1 tabindex="-1">${title}</h1><p class="rm-auth__intro">${description}</p>
+    ${verify?feedback:`<form class="rm-auth__form" data-form="${mode}">${fields}
+      ${mode==='login'?'<div class="rm-auth__options"><label class="rm-auth__check"><input type="checkbox" name="remember"> Manter conectado</label><button type="button" class="rm-auth__link" data-auth="forgot">Esqueci minha senha</button></div>':''}
+      ${feedback}${authSubmit(submit)}</form>`}
+    <div class="rm-auth__links">${mode==='login'?'<button type="button" class="rm-auth__link" data-auth="register">Criar minha conta</button>':'<button type="button" class="rm-auth__link" data-auth="login">Voltar ao login</button>'}
+      <a class="rm-auth__link" href="catalogo.html">Continuar comprando sem cadastro</a></div>
+    <p class="rm-auth__reward" hidden>${icone('estrela',17)} Acumule pontos em compras elegíveis com a sua conta.</p>
+    </div></section></div></div>`);
+  if(mode==='login'||register) {
+    const loyalty=root.querySelector('.rm-auth__reward');
+    api('/options').then(({rules})=>{if(rules?.enabled)loyalty.hidden=false;}).catch(()=>{});
+  }
 }
 function orderCard(order) { return `<article class="conta-card conta-order"><div class="conta-order__header"><span class="conta-badge">${esc(statusNames[order.status]||order.status)}</span><span class="conta-note">${esc(date(order.createdAt))}</span></div><h3>Pedido ${esc(order.orderNumber)}</h3><p class="conta-note">${order.fulfillmentType==='PICKUP'?'Retirada na loja':'Entrega'} · ${esc(paymentNames[order.paymentStatus]||order.paymentStatus)}</p><ul class="conta-order-preview">${(order.items||[]).slice(0,2).map(i=>`<li><span>${esc(i.nameSnapshot)}</span><strong>× ${i.quantity}</strong></li>`).join('')}${order.items?.length>2?`<li class="conta-note">Mais ${order.items.length-2} produto(s) nos detalhes</li>`:''}</ul>${order.pickupCode?`<div class="conta-pickup"><div><span>Código de retirada</span><strong aria-label="Código de retirada ${esc(order.pickupCode)}">${esc(order.pickupCode)}</strong></div><p>Apresente este código no balcão. Pagamento diretamente na loja.</p></div>`:''}<div class="conta-order__footer"><div><span class="conta-note">Total do pedido</span><p class="conta-summary">${money(order.totalCents)}</p></div><button class="btn btn--pequeno btn--contorno" data-order="${esc(order.id)}" aria-expanded="false">Ver detalhes</button></div><div class="conta-order-details" data-order-details="${esc(order.id)}"></div></article>`; }
 async function renderAccount(section=active) {
+  document.body.classList.remove('rm-auth-active');
   active=sections[section]?section:'overview'; const current=++sequence;
   const icons={overview:'painel',profile:'usuarios',addresses:'loja',motorcycles:'moto',favorites:'coracao',orders:'sacola',security:'ajuste'};
   frame(`<div class="conta-layout"><nav id="conta-lateral" class="conta-nav" aria-label="Minha conta"><div class="conta-nav__identity"><span class="conta-avatar">${esc(user.name.trim().slice(0,2).toUpperCase())}</span><div><strong>${esc(user.name)}</strong><small>Sua conta na loja</small></div></div>${Object.entries(sections).map(([id,title])=>`<button type="button" data-section="${id}" ${active===id?'aria-current="page"':''}>${icone(icons[id],18)}<span>${title}</span></button>`).join('')}<button type="button" data-logout>${icone('sair',18)}<span>Sair da conta</span></button></nav><section class="conta-panel" aria-label="${sections[active]}"><h2>${sections[active]}</h2><div data-body><div class="conta-skeleton" aria-label="Carregando"></div></div></section></div>`);
@@ -109,19 +151,29 @@ async function handleSubmit(event) {
   const form=event.target.closest('form[data-form]'); if(!form) return; event.preventDefault(); if(!form.reportValidity()) return;
   const button=form.querySelector('[type=submit]'); button.disabled=true; message();
   const body=Object.fromEntries(new FormData(form)), kind=form.dataset.form;
+  const isAuth=form.classList.contains('rm-auth__form');
+  if(isAuth)authBusy(button,'busy');
   try {
-    if(kind==='login'||kind==='register') { if(kind==='login') body.remember=form.elements.remember.checked; user=(await api(`/auth/${kind}`,{method:'POST',body})).user; await initializeAccount(); window.dispatchEvent(new CustomEvent('raquel:auth-changed',{detail:{user}})); afterLogin(); }
-    else if(kind==='forgot') { const result=await api('/auth/forgot-password',{method:'POST',body}); message(result.message||'Se o e-mail estiver cadastrado, você receberá instruções quando o serviço estiver configurado.'); }
+    if(kind==='login'||kind==='register') { if(kind==='login') body.remember=form.elements.remember.checked; user=(await api(`/auth/${kind}`,{method:'POST',body})).user; authBusy(button,'success'); message('Acesso confirmado.'); await initializeAccount(); window.dispatchEvent(new CustomEvent('raquel:auth-changed',{detail:{user}})); afterLogin(); }
+    else if(kind==='forgot') { const result=await api('/auth/forgot-password',{method:'POST',body}); message(result.emailConfigured?result.message:'A recuperação por e-mail está indisponível. Entre em contato com a loja para obter ajuda.',!result.emailConfigured); }
     else if(kind==='reset') { await api('/auth/reset-password',{method:'POST',body:{token:resetToken,password:body.password}}); resetToken=undefined; renderAuth(); message('Senha redefinida. Entre com sua nova senha.'); }
     else if(kind==='profile') { if(!body.currentPassword) delete body.currentPassword; user=(await api('/profile',{method:'PATCH',body})).user; await renderAccount(); message('Seus dados foram atualizados.'); }
     else if(kind==='password') { await api('/profile/password',{method:'POST',body}); form.reset(); message('Senha alterada com segurança.'); }
     else if(kind==='address'||kind==='motorcycle') { const address=kind==='address'; body[address?'isDefault':'isPrimary']=form.elements[address?'isDefault':'isPrimary'].checked; if(address) body.state=body.state.toUpperCase(); else { body.year=Number(body.year); body.version=body.version||null; } await api(`/${address?'addresses':'motorcycles'}${form.dataset.id?`/${encodeURIComponent(form.dataset.id)}`:''}`,{method:form.dataset.id?'PATCH':'POST',body}); await renderAccount(); message(address?'Endereço salvo.':'Moto salva.'); }
-  } catch(error) { message(error.message,true); } finally { if(button.isConnected) button.disabled=false; }
+  } catch(error) {
+    if(kind==='login'&&error.status===401)authError(form.elements.password,error.message);
+    else message(error.message,true);
+  } finally {
+    if(button.isConnected) {
+      if(isAuth)authBusy(button,'');
+      else button.disabled=false;
+    }
+  }
 }
 async function handleClick(event) {
   const button=event.target.closest('button'); if(!button||button.disabled) return;
   if(button.hasAttribute('data-reveal')) { const input=button.previousElementSibling; input.type=input.type==='password'?'text':'password'; button.textContent=input.type==='password'?'Mostrar':'Ocultar'; button.setAttribute('aria-label',`${button.textContent} senha`); button.setAttribute('aria-pressed',String(input.type==='text')); return; }
-  if(button.dataset.auth) { renderAuth(button.dataset.auth); return; }
+  if(button.dataset.auth) { renderAuth(button.dataset.auth); root.querySelector('.rm-auth h1').focus(); return; }
   if(button.dataset.section) {
     const render = renderAccount(button.dataset.section);
     const heading = root.querySelector('.conta-panel h2');

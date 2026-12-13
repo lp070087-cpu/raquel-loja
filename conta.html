@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="assets/css/app.css">
 <link rel="stylesheet" href="assets/css/art.css">
 <link rel="stylesheet" href="assets/css/conta.css">
+<link rel="stylesheet" href="assets/css/auth.css">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/public/pwa/rm-motos-180.png">
 <link rel="icon" type="image/png" href="/public/pwa/rm-motos-192.png">
@@ -45,7 +46,7 @@
   import { carregarLoja } from './assets/js/loja-api.js';
   import { montarConta } from './assets/js/pagina-conta.js';
 
-  await carregarLoja();
+  carregarLoja();
   montarConta();
 </script>
 

@@ -1,5 +1,7 @@
 import {api} from './api.js';
 import {esc,icone} from './utils.js';
+import {authBusy,authError,authField,authSubmit} from './auth-ui.js';
+import {monograma} from './marca.js';
 
 export async function montarAcessosBalcao(root,employees){
   const box=document.createElement('section');box.className='admin-summary-panel admin-counter-access';root.querySelector('[data-list]').append(box);
@@ -29,17 +31,63 @@ export async function montarAcessosBalcao(root,employees){
 }
 
 export function montarLoginBalcao(){
-  const standard=document.querySelector('#form-login');if(!standard)return;
-  const button=document.createElement('button');button.type='button';button.className='btn btn--contorno btn--bloco mt-3';button.textContent='Entrar com nome e PIN';standard.after(button);
-  const box=document.createElement('div');button.after(box);
+  const standard=document.querySelector('#login-convencional');
+  const box=document.querySelector('#login-balcao');
+  if(!standard||!box)return;
+  const button=document.createElement('button');
+  button.type='button';button.className='btn btn--contorno rm-auth__secondary';
+  button.innerHTML=`${icone('chave',18)} Entrar com nome e PIN`;
+  standard.append(button);
+  const feedback=document.getElementById('erro-login');
+  function renderPin(terminal,employees){
+    standard.hidden=true;box.hidden=false;
+    box.innerHTML=`<div class="rm-auth__panel"><h1 tabindex="-1">Acesso rápido</h1><p class="rm-auth__intro">Computador autorizado: ${esc(terminal.name)}.</p>
+      <form id="form-pin" class="rm-auth__form">
+        <div class="rm-auth__profile"><span class="rm-auth__avatar" aria-hidden="true">${icone('usuarios',20)}</span>
+        <div class="rm-auth__field"><label for="operador-pin">Funcionário</label><select id="operador-pin" class="entrada" name="employeeId" aria-describedby="operador-pin-error" required><option value="">Selecione seu nome</option>${employees.map(e=>`<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}</select><small class="rm-auth__error" id="operador-pin-error" data-auth-error></small></div></div>
+        ${authField({id:'pin-individual',name:'pin',type:'password',label:'PIN individual',icon:'chave',attrs:'inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="off"',hint:'Digite os seis dígitos do seu PIN.'})}
+        <p class="rm-auth__message" role="status" data-pin-feedback></p>
+        ${authSubmit('Entrar')}
+      </form><div class="rm-auth__links"><button class="rm-auth__link" type="button" data-standard-login>Voltar ao login convencional</button></div></div>`;
+    box.querySelector('h1').focus();
+    const form=box.querySelector('form');
+    form.elements.employeeId.addEventListener('change',()=>{
+      const name=employees.find(e=>e.id===form.elements.employeeId.value)?.name;
+      const avatar=box.querySelector('.rm-auth__avatar');
+      if(name) avatar.textContent=monograma(name);
+      else avatar.innerHTML=icone('usuarios',20);
+    });
+    box.querySelector('[data-standard-login]').addEventListener('click',()=>{
+      box.replaceChildren();box.hidden=true;standard.hidden=false;button.focus();
+    });
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      if(!form.reportValidity())return;
+      const submit=form.querySelector('[type="submit"]'),status=form.querySelector('[data-pin-feedback]');
+      authBusy(submit,'busy');status.textContent='Verificando PIN…';status.dataset.error='false';
+      try{
+        await api('/counter/login',{method:'POST',body:{employeeId:form.elements.employeeId.value,pin:form.elements.pin.value}});
+        form.reset();authBusy(submit,'success');status.textContent='Acesso confirmado.';
+        location.replace('funcionario.html');
+      }catch(error){
+        form.elements.pin.value='';
+        if(error.status===401){authError(form.elements.pin,error.message);status.textContent='';form.elements.pin.focus();}
+        else{status.textContent=error.message;status.dataset.error='true';}
+        authBusy(submit,'');
+      }
+    });
+  }
   button.addEventListener('click',async()=>{
     button.disabled=true;
+    feedback.textContent='Verificando autorização do computador…';feedback.dataset.error='false';
     try{
-      const {terminal,employees}=await api('/counter/access');standard.hidden=true;button.hidden=true;
-      box.innerHTML=`<p class="admin-section-note">Computador: ${esc(terminal.name)}. Escolha quem está atendendo.</p><form id="form-pin"><label>Atendente<select class="entrada" name="employeeId" aria-label="Atendente" required><option value="">Selecione seu nome</option>${employees.map(e=>`<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}</select></label><label>PIN individual<input class="entrada" name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="off" required></label><p role="status" data-pin-feedback></p><button class="btn btn--bloco" type="submit">Iniciar atendimento</button></form><button class="link-simples mt-3" type="button" data-standard-login>Entrar com e-mail e senha</button>`;
-      box.querySelector('[data-standard-login]').addEventListener('click',()=>{box.replaceChildren();standard.hidden=false;button.hidden=false;});
-      box.querySelector('form').addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget,submit=form.querySelector('[type="submit"]'),feedback=form.querySelector('[data-pin-feedback]');if(!form.reportValidity())return;submit.disabled=true;feedback.textContent='Verificando PIN…';try{await api('/counter/login',{method:'POST',body:{employeeId:form.elements.employeeId.value,pin:form.elements.pin.value}});form.reset();location.replace('funcionario.html');}catch(error){form.elements.pin.value='';feedback.textContent=error.message;submit.disabled=false;}});
-    }catch(error){box.innerHTML=`<p class="mensagem mensagem--erro" role="status">${esc(error.message)} A administradora pode autorizar este computador em Funcionários.</p>`;}
+      const {terminal,employees}=await api('/counter/access');
+      feedback.textContent='';
+      renderPin(terminal,employees);
+    }catch(error){
+      feedback.textContent=`${error.message} A administração pode autorizar este computador em Funcionários.`;
+      feedback.dataset.error='true';
+    }
     finally{button.disabled=false;}
   });
   if(new URLSearchParams(location.search).get('modo')==='balcao')button.click();
