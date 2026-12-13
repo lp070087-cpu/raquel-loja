@@ -1,0 +1,335 @@
+[hidden] {
+  display: none !important;
+}
+:where(
+  main,
+  form,
+  fieldset,
+  label,
+  .admin__principal,
+  .admin-field-grid,
+  .admin-actions,
+  .painel,
+  .painel__corpo,
+  .tabela-wrap,
+  #conteudo-admin
+) {
+  min-inline-size: 0;
+}
+.rm-box,
+.rm-queue details,
+.rm-bell[open] {
+  background: #fff;
+  border: 1px solid #dee4ec;
+  border-radius: 18px;
+  padding: clamp(14px, 2vw, 26px);
+  margin-block: 14px;
+  box-shadow: 0 4px 14px #14264308;
+  color: #152542;
+  overflow-wrap: anywhere;
+}
+.rm-box h2,
+.rm-box h3,
+.rm-box p,
+.rm-checkout label,
+.rm-box form {
+  margin-block: 12px;
+}
+.rm-box h2 {
+  font-size: 1.16rem;
+}
+.rm-checkout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  max-width: 1050px;
+  margin: auto;
+}
+.rm-checkout label,
+.rm-checkout .entrada {
+  display: block;
+  width: 100%;
+}
+.rm-checkout a {
+  color: #234e85;
+  text-decoration: underline;
+}
+.rm-checkout fieldset {
+  padding: 12px;
+  border: 1px solid #dde3ef;
+  border-radius: 14px;
+}
+.rm-mode {
+  border: 1px solid #dce2ea;
+  padding: 14px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.rm-mode:has(:checked) {
+  border-color: #d2a212;
+  background: #fff8dc;
+}
+.rm-queue {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.rm-queue details {
+  margin: 0;
+  transition: border-color 0.16s;
+}
+.rm-queue summary,
+.rm-bell summary {
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+}
+.rm-queue summary span,
+.rm-queue summary strong {
+  display: block;
+  margin-block: 5px;
+}
+.rm-queue details[open],
+.rm-queue .rm-selected {
+  border-color: #d9a600;
+  box-shadow: inset 4px 0 #feca14;
+}
+.rm-new {
+  background: linear-gradient(125deg, #fff9df, white 55%) !important;
+}
+.rm-bell {
+  margin-inline-start: auto;
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 12px;
+}
+.rm-bell b {
+  background: #152542;
+  color: #fff;
+  padding: 4px 10px;
+  border-radius: 24px;
+}
+.rm-bell button {
+  display: block;
+  margin-block: 8px;
+}
+#conteudo-admin .atendimento-real {
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto 26px;
+  padding: clamp(14px, 3vw, 36px);
+}
+#atendimento-codigo {
+  letter-spacing: 0.32em;
+  font-weight: 700;
+  font-size: 1.55rem;
+  min-height: 58px;
+  text-align: center;
+}
+#atendimento-busca {
+  display: flex;
+  gap: 14px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+#atendimento-busca .campo {
+  flex: 1 1 230px;
+  min-width: 0;
+}
+.rm-dialog {
+  padding: 0;
+  border: none;
+  border-radius: 20px;
+  width: min(720px, 95vw);
+  max-height: 90dvh;
+  margin: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 24px 76px #11234033;
+  color: #152542;
+}
+.rm-dialog::backdrop {
+  background: #09182d99;
+  animation: rmFade 0.16s;
+}
+.rm-dialog .admin-editor {
+  margin: 0;
+}
+body:has(.rm-dialog[open]) {
+  overflow: hidden;
+}
+.admin-actions,
+.admin-category-filters {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.admin-actions .btn,
+.rm-box .btn,
+.rm-dialog .btn,
+.admin-item-card .btn {
+  white-space: normal;
+  height: auto;
+  min-height: 44px;
+}
+.admin-quick-value {
+  min-height: 44px;
+}
+[data-pick],
+[data-page],
+.rm-box input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  vertical-align: middle;
+  accent-color: #162f52;
+}
+.rm-ok {
+  animation: rmPulse 0.28s;
+  background: #147349 !important;
+  color: white !important;
+}
+@keyframes rmPulse {
+  50% {
+    transform: scale(1.04);
+  }
+}
+@keyframes rmFade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rmReveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+.rm-dialog img {
+  animation: rmReveal 0.24s;
+}
+@media (max-width: 800px) {
+  .rm-checkout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .admin__principal,
+  #conteudo-admin,
+  .admin__principal *:where(form, fieldset, label, article, section, div) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  #conteudo-admin .tabela-wrap .tabela {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  #conteudo-admin .tabela thead {
+    display: none;
+  }
+  #conteudo-admin .tabela tbody {
+    display: grid;
+    gap: 12px;
+  }
+  #conteudo-admin .tabela tr {
+    display: block;
+    padding: 12px;
+    background: white;
+    border: 1px solid #e0e4ea;
+    border-radius: 15px;
+  }
+  #conteudo-admin .tabela td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 7px 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    width: auto;
+    text-align: left;
+  }
+  #conteudo-admin .tabela td:before {
+    content: attr(data-label);
+    font-size: 0.75rem;
+    color: #53617a;
+    font-weight: 600;
+  }
+  #conteudo-admin .tabela td > * {
+    max-width: 100%;
+  }
+  input.entrada,
+  textarea.entrada,
+  select.entrada {
+    font-size: 16px;
+    min-height: 46px;
+  }
+  main,
+  .admin__principal {
+    overflow-wrap: anywhere;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+  .rm-dialog {
+    margin: auto auto 0;
+    width: 100%;
+    max-width: 100%;
+    border-radius: 20px 20px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .admin-field-grid,
+  .admin-settings-fields,
+  .admin-list-search {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .admin-card-grid .admin-item-card__photo {
+    height: 114px;
+    object-fit: contain;
+  }
+  .admin-actions .btn,
+  .admin-list-search .btn,
+  #atendimento-busca button {
+    flex: 1 1 auto;
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (max-width: 600px) {
+  #conteudo-admin .admin-stock-overview .admin-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .admin-stock-overview .cartao-metrica {
+    padding: 12px;
+  }
+  .admin-stock-overview .cartao-metrica__rotulo {
+    letter-spacing: 0;
+    font-size: 11px;
+  }
+  #conteudo-admin #atendimento-busca button {
+    width: 100%;
+  }
+  .rm-box.admin-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .rm-box.admin-actions :is([data-add], [data-restore], [data-zero]) {
+    grid-column: 1/-1;
+  }
+  .rm-box.admin-actions button {
+    padding: 10px;
+    font-size: 0.8rem;
+  }
+}

@@ -14,6 +14,7 @@
 <link rel="apple-touch-icon" href="/public/pwa/rm-motos-180.png">
 <link rel="icon" type="image/png" href="/public/pwa/rm-motos-192.png">
 <script type="module" src="/assets/js/pwa.js"></script>
+<link rel="stylesheet" href="assets/css/operacoes.css">
 </head>
 <body data-pagina="checkout" data-raiz=".">
 
@@ -42,12 +43,12 @@
 
 <script type="module">
   import { montarShell } from './assets/js/shell.js';
-  import { montarCheckout } from './assets/js/pagina-checkout.js';
+  import { checkout } from './assets/js/checkout-rapido.js';
   import { carregarCatalogo } from './assets/js/catalogo-api.js';
 
   await montarShell({ pagina: 'checkout', raiz: '.' });
   await carregarCatalogo();
-  await montarCheckout();
+  await checkout(document.getElementById('checkout-container'));
 </script>
 
 </body>

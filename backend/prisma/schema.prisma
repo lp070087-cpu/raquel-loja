@@ -314,7 +314,14 @@ model CouponRedemption {
 
 model Order {
   id                  String            @id @default(cuid())
-  userId              String
+  userId              String?
+  guestHash String?
+  guestName String?
+  guestPhone String?
+  rewardPoints Int @default(0)
+  redeemedPoints Int @default(0)
+  rewardDays Int @default(0)
+  rewardDiscount Int @default(0)
   orderNumber         String            @unique
   idempotencyKey      String
   status              OrderStatus       @default(PENDING)
@@ -338,12 +345,14 @@ model Order {
   addressSnapshot     Json?
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
-  user                User              @relation(fields: [userId], references: [id])
+  user                User?              @relation(fields: [userId], references: [id])
   items               OrderItem[]
   redemption          CouponRedemption?
 
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
+  @@unique([guestHash,idempotencyKey])
+  @@index([fulfillmentType,createdAt])
 }
 
 model OrderItem {
@@ -382,11 +391,23 @@ model CounterPayment {
 model OrderEvent {
  id String @id @default(cuid())
  orderId String
- actorId String
+ actorId String?
  type String
  details Json
  createdAt DateTime @default(now())
  order Order @relation(fields:[orderId],references:[id],onDelete:Cascade)
- actor User @relation(fields:[actorId],references:[id],onDelete:Restrict)
+ actor User? @relation(fields:[actorId],references:[id],onDelete:Restrict)
  @@index([orderId,createdAt])
+}
+
+model Points {
+ id String @id @default(cuid())
+ userId String
+ orderId String
+ kind String
+ amount Int
+ createdAt DateTime @default(now())
+ expiresAt DateTime?
+ @@unique([orderId,kind])
+ @@index([userId,createdAt])
 }

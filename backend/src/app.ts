@@ -1,3 +1,4 @@
+import {balance,policy,quote} from './operations.js'
 import { randomBytes } from 'node:crypto';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
@@ -61,6 +62,7 @@ export async function buildApp(db: PrismaClient, config: Config) {
                     path: i.path.join('.'), message: i.message
                 }))
             });
+        if(e instanceof ApiError&&e.code==='SESSION_EXPIRED')reply.clearCookie('raquel_session',cookieOptions)
         if (e instanceof ApiError)
             return reply.code(e.statusCode).send({
                 error: e.code, message: e.message
@@ -93,7 +95,9 @@ export async function buildApp(db: PrismaClient, config: Config) {
                 throw new ApiError(403, 'CSRF', 'Requisição não autorizada. Recarregue a página.');
         }
     });
+    const sessions=new WeakMap<object,any>();
     async function auth(req: any) {
+        if(sessions.has(req))return sessions.get(req);
         const raw = req.cookies.raquel_session;
         if (!raw)
             throw new ApiError(401, 'UNAUTHORIZED', 'Entre na sua conta.');
@@ -108,7 +112,7 @@ export async function buildApp(db: PrismaClient, config: Config) {
         }
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !equal(hash(req.cookies.raquel_csrf || ''), session.csrfHash))
             throw new ApiError(403, 'CSRF', 'Sessão de segurança inválida. Recarregue a página.');
-        return session;
+        sessions.set(req,session);return session;
     }
     async function startSession(userId: string, remember: boolean, reply: any, csrf: string) {
         const raw = token();
@@ -534,8 +538,15 @@ export async function buildApp(db: PrismaClient, config: Config) {
             code: result.coupon.code, discountCents: result.discountCents, subtotalCents: subtotal, totalCents: subtotal - result.discountCents
         };
     });
+    app.get('/api/options',async()=>({rules:await policy(db)}))
+    app.get('/api/points',async req=>balance(db,(await auth(req)).userId))
+    app.get('/api/guest',async(req,reply)=>{
+        const raw=req.cookies.rm_guest?.match(/^[A-Za-z0-9_-]{32,128}$/)?.[0]||token()
+        reply.setCookie('rm_guest',raw,{...cookieOptions,maxAge:2592000})
+        return {orders:await db.order.findMany({where:{guestHash:hash(raw)},select:{id:true,orderNumber:true},orderBy:{createdAt:'desc'},take:20})}
+    })
     function orderResponse(o: any) {
-        const { pickupCodeEncrypted, pickupCodeHash, pickupAttempts, pickupLockedUntil, ...rest } = o;
+        const { guestHash,idempotencyKey,pickupCodeEncrypted, pickupCodeHash, pickupAttempts, pickupLockedUntil, ...rest } = o;
         return {
             ...rest, pickupCode: pickupCodeEncrypted && !o.pickedUpAt && !['CANCELLED','COMPLETED'].includes(o.status) ? decrypt(pickupCodeEncrypted, config.secret) : null, paymentNotice: o.paymentStatus === 'PAID' ? 'Pagamento confirmado.' : 'Pagamento realizado na retirada, diretamente na loja', shippingNotice: 'Frete por transportadora ainda não integrado.'
         };
@@ -547,10 +558,10 @@ export async function buildApp(db: PrismaClient, config: Config) {
             })).map(orderResponse) };
     });
     app.get('/api/orders/:id', async (req) => {
-        const s = await auth(req);
+        const scope=req.cookies.raquel_session?{userId:(await auth(req)).userId}:req.cookies.rm_guest?{guestHash:hash(req.cookies.rm_guest)}:{userId:(await auth(req)).userId}
         const order = await db.order.findFirst({
             where: {
-                id: (req.params as any).id, userId: s.userId
+                id: (req.params as any).id, ...scope
             }, include: { items: true }
         });
         if (!order)
@@ -560,40 +571,35 @@ export async function buildApp(db: PrismaClient, config: Config) {
         return { order: {...orderResponse(order), company:details?.company} };
     });
     app.post('/api/orders', { config: { rateLimit: {
-                max: 20, timeWindow: '1 minute'
+                max: 10, timeWindow: '5 minutes'
             } } }, async (req, reply) => {
-        const s = await auth(req);
-        const input = v.orderInput.parse(req.body);
-        const previous = await db.order.findUnique({
-            where: { userId_idempotencyKey: {
-                    userId: s.userId, idempotencyKey: input.idempotencyKey
-                } }, include: { items: true }
-        });
-        if (previous)
-            return {
-                order: orderResponse(previous), replayed: true
-            };
-        if (input.fulfillmentType === 'DELIVERY')
-            throw new ApiError(422, 'SHIPPING_UNAVAILABLE', 'Entrega e cálculo de frete aguardam integração. Selecione retirada na loja.');
-        let order: any;
+        const input=v.orderInput.extend({
+          expectedTotal:z.number().int().nonnegative().optional(),redeem:z.boolean().optional(),destination:z.object({zip:z.string().regex(/^\d{8}$/),address:z.string().trim().min(8).max(300),contact:z.string().trim().min(8).max(100)}).optional(),
+          guest:z.object({name:z.string().trim().min(3).max(100),phone:z.string().regex(/^\d{10,11}$/),items:z.array(z.object({productId:z.string().min(1).max(100),quantity:z.number().int().min(1).max(10)})).min(1).max(30)}).optional()
+        }).parse(req.body)
+        const g=input.guest
+        if(g&&(!req.cookies.rm_guest?.match(/^[A-Za-z0-9_-]{32,128}$/)||req.cookies.raquel_session||input.couponCode||new Set(g.items.map(i=>i.productId)).size!==g.items.length))throw new ApiError(400,'GUEST','Atualize o checkout antes de continuar.')
+        const s=g?{userId:null}:await auth(req)
+        const guestHash=g?hash(req.cookies.rm_guest!):undefined
+        const scope=g?{guestHash:guestHash!}:{userId:s.userId!}
+        const where={...scope,idempotencyKey:input.idempotencyKey}
+        let order: any,replayed=false;
         for (let attempt = 0; attempt < 3; attempt++) {
             try {
                 order = await db.$transaction(async (tx) => {
-                    const existing = await tx.order.findUnique({
-                        where: { userId_idempotencyKey: {
-                                userId: s.userId, idempotencyKey: input.idempotencyKey
-                            } }, include: { items: true }
+                    const existing = await tx.order.findFirst({where, include: { items: true }
                     });
-                    if (existing)
-                        return existing;
-                    const c = await tx.cart.findUnique({
-                        where: { userId: s.userId }, include: { items: { include: { product: true } } }
+                    if (existing){replayed=true;return existing;}
+                    if(g&&await tx.order.count({where:{OR:[scope,{guestPhone:g.phone}],status:{in:['PENDING','READY','CONFIRMED']}}})>=3)throw new ApiError(429,'LIMIT','Limite de pedidos em aberto.')
+                    const catalog=g?await tx.product.findMany({where:{id:{in:g.items.map(i=>i.productId)}}}):[]
+                    const c=g?{id:'',items:g.items.map(i=>({...i,product:catalog.find(p=>p.id===i.productId)!}))}:await tx.cart.findUnique({
+                        where: { userId: s.userId! }, include: { items: { include: { product: true } } }
                     });
                     if (!c?.items.length)
                         throw new ApiError(422, 'EMPTY_CART', 'Seu carrinho está vazio.');
                     let subtotalCents = 0;
                     for (const i of c.items) {
-                        if (!i.product.active || i.quantity < 1 || i.quantity > 99)
+                        if (!i.product?.active || i.quantity < 1 || i.quantity > 99)
                             throw new ApiError(422, 'PRODUCT_UNAVAILABLE', 'Produto indisponível.');
                         const result = await tx.product.updateMany({
                             where: {
@@ -604,23 +610,27 @@ export async function buildApp(db: PrismaClient, config: Config) {
                             throw new ApiError(422, 'INSUFFICIENT_STOCK', `Estoque insuficiente: ${i.product.name}`);
                         subtotalCents += i.quantity * i.product.priceCents;
                     }
-                    const coupon = input.couponCode ? await couponDiscount(tx, input.couponCode, subtotalCents, s.userId) : null;
-                    const discountCents = coupon?.discountCents || 0;
-                    const pickupCode = await reservePickupCode(tx, config.secret);
+                    const coupon = input.couponCode ? await couponDiscount(tx, input.couponCode, subtotalCents, s.userId!) : null;
+                    const amounts=await quote(tx,input,s.userId,subtotalCents,coupon?.discountCents||0)
+                    const discountCents=(coupon?.discountCents||0)+amounts.rewardDiscount
+                    if(input.expectedTotal!==undefined&&input.expectedTotal!==subtotalCents+amounts.shippingCents-discountCents)throw new ApiError(409,'TOTAL_CHANGED','Valores alterados. Recarregue e confira o total antes de confirmar.')
+                    if(subtotalCents+amounts.shippingCents>20000000)throw new ApiError(422,'LIMIT','Valor acima do limite por pedido.')
+                    const pickupCode=input.fulfillmentType==='PICKUP'?await reservePickupCode(tx,config.secret):null;
                     const created = await tx.order.create({
                         data: {
-                            userId: s.userId, idempotencyKey: input.idempotencyKey, orderNumber: `RM-${randomBytes(5).toString('hex').toUpperCase()}`, fulfillmentType: input.fulfillmentType, paymentMethod: 'ON_PICKUP', subtotalCents, discountCents, shippingCents: 0, totalCents: subtotalCents - discountCents, pickupCodeHash: pickupCode.codeHash, pickupCodeEncrypted: pickupCode.encrypted, items: { create: c.items.map(i => ({
+                            userId: s.userId!, idempotencyKey: input.idempotencyKey, orderNumber: `RM-${randomBytes(5).toString('hex').toUpperCase()}`, fulfillmentType: input.fulfillmentType, paymentMethod: 'ON_PICKUP', subtotalCents, discountCents, ...amounts,guestHash,guestName:g?.name,guestPhone:g?.phone,totalCents: subtotalCents - discountCents+amounts.shippingCents, pickupCodeHash: pickupCode?.codeHash, pickupCodeEncrypted: pickupCode?.encrypted, items: { create: c.items.map(i => ({
                                     productId: i.productId, skuSnapshot: i.product.sku, nameSnapshot: i.product.name, unitPriceCents: i.product.priceCents, quantity: i.quantity, totalCents: i.quantity * i.product.priceCents
                                 })) }
                         }, include: { items: true }
                     });
-                    await tx.pickupCodeReservation.update({where:{codeHash:pickupCode.codeHash},data:{orderId:created.id}});
+                    if(pickupCode)await tx.pickupCodeReservation.update({where:{codeHash:pickupCode?.codeHash},data:{orderId:created.id}});
                     await tx.orderEvent.create({data:{orderId:created.id,actorId:s.userId,type:'CREATED_STOCK_RESERVED',details:{company:await companySettings(tx),totalCents:created.totalCents,items:c.items.map(i=>({productId:i.productId,quantity:i.quantity}))}}});
                     if (coupon)
                         await tx.couponRedemption.create({ data: {
-                                couponId: coupon.coupon.id, userId: s.userId, orderId: created.id
+                                couponId: coupon.coupon.id, userId: s.userId!, orderId: created.id
                             } });
-                    await tx.cartItem.deleteMany({ where: { cartId: c.id } });
+                    if(amounts.redeemedPoints)await tx.points.create({data:{orderId:created.id,userId:s.userId!,kind:'spend',amount:-amounts.redeemedPoints}})
+                    if(!g)await tx.cartItem.deleteMany({ where: { cartId: c.id } });
                     return created;
                 }, {
                     isolationLevel: 'Serializable', timeout: 15000
@@ -631,13 +641,10 @@ export async function buildApp(db: PrismaClient, config: Config) {
                 if (e.code === 'P2034' && attempt < 2)
                     continue;
                 if (e.code === 'P2002') {
-                    const existing = await db.order.findUnique({
-                        where: { userId_idempotencyKey: {
-                                userId: s.userId, idempotencyKey: input.idempotencyKey
-                            } }, include: { items: true }
+                    const existing = await db.order.findFirst({where, include: { items: true }
                     });
                     if (existing) {
-                        order = existing;
+                        replayed=true;order = existing;
                         break;
                     }
                     if (attempt < 2 && Array.isArray(e.meta?.target) && e.meta.target.includes('orderNumber'))
@@ -646,7 +653,7 @@ export async function buildApp(db: PrismaClient, config: Config) {
                 throw e;
             }
         }
-        return reply.code(201).send({ order: orderResponse(order) });
+        return reply.code(replayed?200:201).send({ order: orderResponse(order),replayed });
     });
     // Roles are assigned by trusted operators, never by customer registration.
     app.post('/api/staff/orders/:id/pickup', {config:{rateLimit:{max:10,timeWindow:'15 minutes',keyGenerator:(req:any)=>`${req.ip}:${req.params.id}`}}}, async(req) => {

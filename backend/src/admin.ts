@@ -1,3 +1,4 @@
+import {balance,policy,rules} from './operations.js'
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient, Prisma } from '@prisma/client';
 import argon2 from 'argon2';
@@ -32,10 +33,10 @@ const compatibility = z.object({
     brand: text, model: text, version: text.nullable().optional(), yearFrom: z.number().int().min(1900).max(2100), yearTo: z.number().int().min(1900).max(2100)
 }).strict().refine(c => c.yearTo >= c.yearFrom);
 const productInput = z.object({
-    name: text, slug, sku: text.max(80), description: z.string().trim().max(10000), priceCents: z.number().int().min(0).max(100000000), categoryId: text.nullable().optional(), active: z.boolean().optional(), images: z.array(image).max(20).optional(), compatibilities: z.array(compatibility).max(200).optional(), currentPassword
+    name: text, slug, sku: text.max(80), description: z.string().trim().max(10000), priceCents: z.number().int().min(0).max(100000000), categoryId: text.nullable().optional(), active: z.boolean().optional(), images: z.array(image).max(20).optional(), compatibilities: z.array(compatibility).max(200).optional(), currentPassword:currentPassword.optional()
 });
 const couponInput = z.object({
-    code: z.string().trim().regex(/^[A-Za-z0-9_-]{2,40}$/).transform(s => s.toUpperCase()), type: z.enum(['PERCENT', 'FIXED']), value: z.number().int().min(1).max(100000000), minimumCents: z.number().int().min(0).max(100000000).optional(), usageLimit: z.number().int().min(0).max(1000000).nullable().optional(), startsAt: z.iso.datetime().nullable().optional(), expiresAt: z.iso.datetime().nullable().optional(), active: z.boolean().optional(), currentPassword
+    code: z.string().trim().regex(/^[A-Za-z0-9_-]{2,40}$/).transform(s => s.toUpperCase()), type: z.enum(['PERCENT', 'FIXED']), value: z.number().int().min(1).max(100000000), minimumCents: z.number().int().min(0).max(100000000).optional(), usageLimit: z.number().int().min(0).max(1000000).nullable().optional(), startsAt: z.iso.datetime().nullable().optional(), expiresAt: z.iso.datetime().nullable().optional(), active: z.boolean().optional(), currentPassword:currentPassword.optional()
 });
 const productInclude = {
     images: { orderBy: { position: 'asc' as const } }, compatibilities: true, category: true
@@ -57,11 +58,11 @@ function pagination(query: any) {
 function orderSearch(q?:string):Prisma.OrderWhereInput {
     if(!q)return {};
     const contains={contains:q,mode:'insensitive' as const};
-    return {OR:[{orderNumber:contains},{user:{name:contains}},{items:{some:{OR:[{nameSnapshot:contains},{skuSnapshot:contains}]}}}]};
+    return {OR:[{guestName:contains},{orderNumber:contains},{user:{name:contains}},{items:{some:{OR:[{nameSnapshot:contains},{skuSnapshot:contains}]}}}]};
 }
 function safeOrder(order: any) {
-    const { pickupCodeHash, pickupCodeEncrypted, pickupAttempts, pickupLockedUntil, idempotencyKey, ...safe } = order;
-    return safe;
+    const { pickupCodeHash, pickupCodeEncrypted, pickupAttempts, pickupLockedUntil, idempotencyKey,guestHash, ...safe } = order;
+    return {...safe,user:safe.user||{name:safe.guestName,phone:safe.guestPhone}};
 }
 async function audit(tx: Prisma.TransactionClient, actorId: string, action: string, entityType: string, entityId: string, details: Prisma.InputJsonValue) {
     await tx.adminAudit.create({ data: {
@@ -82,7 +83,7 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
             if(!input.amountCents)throw new ApiError(400,'INVALID_DEMO_AMOUNT','Prévia demonstrativa sem valor válido.');
             amountCents=input.amountCents;pixKey=process.env.PIX_DEMO_KEY||'';merchantName=companyDefaults.name;city=companyDefaults.city;
         }else{
-            const order=await db.order.findUnique({where:{orderNumber:input.orderNumber},select:{totalCents:true,paymentStatus:true,status:true,counterPayment:{select:{amountCents:true}},events:{where:{type:'COUNTER_PAYMENT'},select:{details:true}}}});
+            await staff(req);const order=await db.order.findUnique({where:{orderNumber:input.orderNumber},select:{totalCents:true,paymentStatus:true,status:true,counterPayment:{select:{amountCents:true}},events:{where:{type:'COUNTER_PAYMENT'},select:{details:true}}}});
             if(!order)throw new ApiError(404,'ORDER_NOT_FOUND','Pedido não encontrado.');
             if(order.paymentStatus!=='PENDING'||order.status==='CANCELLED')throw new ApiError(409,'PAYMENT_NOT_PENDING','Não há saldo pendente para este pedido.');
             amountCents=pendingPixAmount(order);
@@ -159,7 +160,8 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
         await admin(req);
         const p = pagination(req.query);
         const categoryId = z.string().trim().min(1).max(100).optional().parse((req.query as any)?.categoryId);
-        const where = { ...(categoryId ? { categoryId } : {}), ...(p.q ? { OR: [{ name: {
+        const available=(req.query as any).available;
+        const where = { ...(available==="yes"?{stock:{gt:0}}:available==="no"?{stock:0}:{}), ...(categoryId ? { categoryId } : {}), ...(p.q ? { OR: [{ name: {
                         contains: p.q, mode: 'insensitive' as const
                     } }, { sku: {
                         contains: p.q, mode: 'insensitive' as const
@@ -186,7 +188,7 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
     app.post('/api/admin/products', limited, async (req, reply) => {
         await admin(req);
         const parsed = productInput.extend({ initialStock: z.number().int().min(0).max(1000000).default(0) }).strict().parse(req.body);
-        const s = await sensitive(req, parsed.currentPassword);
+        const s = await admin(req);
         const { currentPassword: _, images = [], compatibilities = [], initialStock, ...data } = parsed;
         const product = await transaction(async (tx) => {
             await categoryActive(tx, data.categoryId);
@@ -208,8 +210,8 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
     });
     app.patch('/api/admin/products/:id', limited, async (req) => {
         await admin(req);
-        const parsed = productInput.partial().required({ currentPassword: true }).strict().parse(req.body);
-        const s = await sensitive(req, parsed.currentPassword);
+        const parsed = productInput.partial().strict().parse(req.body);
+        const s = await admin(req);
         const { currentPassword: _, images, compatibilities, ...data } = parsed;
         const product = await transaction(async (tx) => {
             const old = await tx.product.findUnique({ where: { id: id(req) } });
@@ -264,9 +266,9 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
     app.post('/api/admin/categories', limited, async (req, reply) => {
         await admin(req);
         const data = z.object({
-            name: text, slug, active: z.boolean().optional(), imageUrl:imageUrl.nullable().optional(), currentPassword
+            name: text, slug, active: z.boolean().optional(), imageUrl:imageUrl.nullable().optional(), currentPassword:currentPassword.optional()
         }).strict().parse(req.body);
-        const s = await sensitive(req, data.currentPassword);
+        const s = await admin(req);
         const { currentPassword: _, ...values } = data;
         const category = await transaction(async (tx) => {
             const c = await tx.category.create({ data: values });
@@ -280,9 +282,9 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
     app.patch('/api/admin/categories/:id', limited, async (req) => {
         await admin(req);
         const data = z.object({
-            name: text.optional(), slug: slug.optional(), active: z.boolean().optional(), imageUrl:imageUrl.nullable().optional(), currentPassword
+            name: text.optional(), slug: slug.optional(), active: z.boolean().optional(), imageUrl:imageUrl.nullable().optional(), currentPassword:currentPassword.optional()
         }).strict().parse(req.body);
-        const s = await sensitive(req, data.currentPassword);
+        const s = await admin(req);
         const { currentPassword: _, ...values } = data;
         const category = await transaction(async (tx) => {
             const previous = await tx.category.findUnique({ where: { id: id(req) } });
@@ -292,13 +294,7 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
                 where: { id: previous.id }, data: values
             });
             if (c.slug !== previous.slug) {
-                const products = await tx.product.findMany({ where: { categoryId: c.id } });
-                for (const p of products)
-                    await tx.product.update({
-                        where: { id: p.id }, data: { metadata: {
-                                ...(p.metadata as any), categoria: c.slug
-                            } }
-                    });
+                await tx.$executeRaw`UPDATE "Product" SET metadata=jsonb_set(metadata,'{categoria}',to_jsonb(${c.slug}::text)), "updatedAt"=CURRENT_TIMESTAMP WHERE "categoryId"=${c.id}`;
             }
             await audit(tx, s.userId, 'CATEGORY_UPDATED', 'Category', c.id, { fields: Object.keys(values) });
             return c;
@@ -319,35 +315,127 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
         });
         return { ok: true };
     });
+    function orderProductFilter(q:string){return {OR:[{name:{contains:q,mode:'insensitive' as const}},{sku:{contains:q,mode:'insensitive' as const}}]}}
+    app.get('/api/admin/operations',async req=>{await admin(req);return {rules:await policy(db)}})
+    app.put('/api/admin/operations',limited,async req=>{
+        const s=await admin(req)
+        const data=z.object({rules,previous:rules,currentPassword:currentPassword.optional()}).strict().parse(req.body)
+        if(Object.keys(data.rules).some(k=>!['pickup','delivery','zone','operational'].includes(k)&&(data.rules as any)[k]!== (data.previous as any)[k]))await sensitive(req,data.currentPassword||'')
+        await transaction(async tx=>{
+            await tx.$queryRaw`SELECT pg_advisory_xact_lock(730110)::text`
+            if(JSON.stringify(await policy(tx))!==JSON.stringify(data.previous))throw new ApiError(409,'CHANGED','Configuração alterada. Atualize a página.')
+            const value=JSON.stringify(data.rules)
+            await tx.storeSetting.upsert({where:{key:'operations'},create:{key:'operations',value},update:{value}})
+            await audit(tx,s.userId,'RULES_UPDATED','StoreSetting','operations',{value})
+        })
+        return {ok:true}
+    })
+    app.get('/api/staff/queue',async req=>{
+        await staff(req)
+        const start=new Date(new Date(Date.now()-10800000).toISOString().slice(0,10)+'T03:00:00Z')
+        const where={fulfillmentType:'PICKUP' as const,createdAt:{gte:start},status:{in:['PENDING','READY','CONFIRMED'] as any}}
+        const select={id:true,orderNumber:true,createdAt:true,updatedAt:true,status:true,paymentStatus:true,totalCents:true,guestName:true,user:{select:{name:true}},items:{select:{quantity:true,nameSnapshot:true}}}
+        const first=await db.order.findMany({where,select,take:11,orderBy:[{createdAt:'asc'},{id:'asc'}]})
+        const orders=first.slice(0,10)
+        const recent=first.length>10?await db.order.findMany({where,select,take:30,orderBy:{createdAt:'desc'}}):first.reverse()
+        return {orders,recent}
+    })
+    app.get('/api/admin/last-zero',async req=>{
+        await admin(req)
+        const last=await db.adminAudit.findFirst({where:{action:{in:['ZERO','RESTORE']}},orderBy:{createdAt:'desc'},select:{action:true,id:true}})
+        return {last:last?.action==='ZERO'?last.id:null}
+    })
+    app.get('/api/admin/selection',async req=>{
+        await admin(req)
+        const {q}=pagination(req.query),filter=(req.query as any).stockStatus
+        const products=await db.product.findMany({where:{...(q?orderProductFilter(q):{}),...(filter==='low'?{stock:{gt:0,lte:5}}:filter==='out'?{stock:0}:{})},select:{id:true,name:true,stock:true,updatedAt:true},orderBy:{name:'asc'}})
+        const reserved=await db.orderItem.groupBy({by:['productId'],where:{order:{status:{in:['PENDING','CONFIRMED','READY','SHIPPED']}}},_sum:{quantity:true}})
+        const counts=new Map(reserved.map(x=>[x.productId,x._sum.quantity]))
+        const last=await db.adminAudit.findFirst({where:{action:{in:['ZERO','RESTORE']}},orderBy:{createdAt:'desc'}})
+        return {products:products.map(p=>({...p,reserved:counts.get(p.id)||0})),last:last?.action==='ZERO'?last.id:null}
+    })
+    app.post('/api/admin/inventory',{...limited,bodyLimit:1048576},async req=>{
+        await admin(req)
+        const data=z.object({currentPassword,confirm:z.literal(true),restore:text.optional(),items:z.array(z.object({id:text,stock:z.number().int(),updatedAt:z.iso.datetime()})).min(1).max(5000).optional()}).parse(req.body)
+        const s=await sensitive(req,data.currentPassword)
+        return transaction(async tx=>{
+            const source=data.restore?await tx.adminAudit.findFirst({where:{id:data.restore,action:'ZERO'}}):null
+            const items:{id:string,stock:number,updatedAt:string}[]=data.restore?(source?.details as any)?.items:data.items
+            if(!items?.length||new Set(items.map(i=>i.id)).size!==items.length)throw new ApiError(400,'INVALID','Seleção inválida.')
+            const chosen=items.filter(i=>i.stock>0)
+            const payload=JSON.stringify(chosen)
+            const changed=await tx.$queryRaw<{id:string,stock:number,updatedAt:string}[]>`
+                WITH selected AS (
+                    SELECT * FROM jsonb_to_recordset(${payload}::jsonb)
+                    AS v(id text, stock integer, "updatedAt" timestamp)
+                ), updated AS (
+                    UPDATE "Product" p SET stock=CASE WHEN ${!!source} THEN v.stock ELSE 0 END,
+                    "updatedAt"=greatest(timezone('UTC',clock_timestamp())::timestamp(3),v."updatedAt"+interval '1 millisecond')
+                    FROM selected v WHERE p.id=v.id AND p."updatedAt"=v."updatedAt"
+                    AND p.stock=CASE WHEN ${!!source} THEN 0 ELSE v.stock END
+                    RETURNING p.id,v.stock,to_char(p."updatedAt",'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "updatedAt"
+                ) SELECT * FROM updated`
+            if(changed.length!==chosen.length)throw new ApiError(409,'CHANGED','Houve outras movimentações. Nenhum saldo foi alterado.')
+            await tx.adminAudit.createMany({data:changed.map(item=>{
+                const before=source?0:item.stock,after=source?item.stock:0
+                return {actorId:s.userId,action:'STOCK_ADJUSTED',entityType:'Product',entityId:item.id,details:{before,after,delta:after-before,reason:source?'Recuperação':'Zeramento'}}
+            })})
+            if(!changed.length)throw new ApiError(422,'EMPTY','Nenhuma unidade disponível.')
+            const event=await tx.adminAudit.create({data:{actorId:s.userId,action:source?'RESTORE':'ZERO',entityType:'Inventory',entityId:source?.id||'all',details:{items:changed}}})
+            return {id:event.id}
+        })
+    })
+    app.post('/api/admin/delivery/:id/cancel',limited,async req=>{
+        const body=z.object({currentPassword,reason:text.min(3)}).parse(req.body)
+        const s=await sensitive(req,body.currentPassword)
+        return transaction(async tx=>{
+            const orderId=id(req)
+            const result=await tx.order.updateMany({where:{id:orderId,fulfillmentType:'DELIVERY',status:{in:['PENDING','CONFIRMED','READY']},stockRestoredAt:null,paymentStatus:'PENDING'},data:{status:'CANCELLED',stockRestoredAt:new Date()}})
+            if(!result.count)throw new ApiError(409,'CHANGED','Pedido indisponível para cancelamento.')
+            await tx.$executeRaw`UPDATE "Product" p SET stock=p.stock+i.quantity,"updatedAt"=CURRENT_TIMESTAMP FROM "OrderItem" i WHERE p.id=i."productId" AND i."orderId"=${orderId}`
+            await tx.orderEvent.create({data:{orderId,actorId:s.userId,type:'CANCELLED_STOCK_RETURNED',details:{reason:body.reason}}})
+            return {ok:true}
+        })
+    })
+    app.post('/api/admin/delivery/:id',limited,async req=>{
+        const input=z.object({currentPassword,method:z.enum(['CASH','CARD','PIX'])}).parse(req.body)
+        const s=await sensitive(req,input.currentPassword)
+        return transaction(async tx=>{
+            const idOrder=id(req)
+            const changed=await tx.order.updateMany({where:{id:idOrder,fulfillmentType:'DELIVERY',status:{in:['PENDING','READY','CONFIRMED']},paymentStatus:'PENDING'},data:{status:'COMPLETED',paymentStatus:'PAID',paymentMethod:input.method}})
+            if(!changed.count)throw new ApiError(409,'CHANGED','Confira a situação do pedido.')
+            const order=await tx.order.findUniqueOrThrow({where:{id:idOrder}})
+            await tx.counterPayment.create({data:{orderId:idOrder,employeeId:s.userId,method:input.method,amountCents:order.totalCents}})
+            await tx.orderEvent.create({data:{orderId:idOrder,type:'DELIVERED',actorId:s.userId,details:{method:input.method}}})
+            return {ok:true}
+        })
+    })
     app.get('/api/admin/stock', async (req) => {
         await admin(req);
         const p = pagination(req.query);
         const stockStatus=z.enum(['all','low','out']).default('all').parse((req.query as any)?.stockStatus);
         const where={...(p.q?{OR:[{name:{contains:p.q,mode:'insensitive' as const}},{sku:{contains:p.q,mode:'insensitive' as const}}]}:{}),...(stockStatus==='low'?{stock:{gt:0,lte:5}}:stockStatus==='out'?{stock:0}:{})};
-        const [inventory,lowStock,outOfStock]=await Promise.all([db.product.aggregate({_count:true,_sum:{stock:true}}),db.product.count({where:{stock:{gt:0,lte:5}}}),db.product.count({where:{stock:0}})]);
-        return {
-            summary:{totalProducts:inventory._count,totalUnits:inventory._sum.stock||0,lowStock,outOfStock,lowStockThreshold:5},
-            total:await db.product.count({where}),
-            products: await db.product.findMany({
+        const [inventory,lowStock,outOfStock,total,products,movements]=await Promise.all([db.product.aggregate({_count:true,_sum:{stock:true}}),db.product.count({where:{stock:{gt:0,lte:5}}}),db.product.count({where:{stock:0}}),db.product.count({where}),db.product.findMany({
                 where,
                 select: {
                     id: true, name: true, sku: true, priceCents:true, stock: true, active: true,
                     category: { select: { slug: true, name: true } },
                     images: { orderBy: { position: 'asc' }, take: 1, select: { imageUrl: true } }
-                }, orderBy: { stock: 'asc' }, take: p.take, skip: p.skip
-            }), movements: await db.adminAudit.findMany({
+                }, orderBy: [{ stock: 'asc' },{id:'asc'}], take: p.take, skip: p.skip
+            }), db.adminAudit.findMany({
                 where: { action: 'STOCK_ADJUSTED' }, orderBy: { createdAt: 'desc' }, take: 50, include: { actor: { select: {
                             id: true, name: true
                         } } }
             })
-        };
+        ]);return {summary:{totalProducts:inventory._count,totalUnits:inventory._sum.stock||0,lowStock,outOfStock,lowStockThreshold:5},
+            total,products,movements};
     });
     app.post('/api/admin/stock/:id', limited, async (req) => {
         await admin(req);
         const data = z.object({
-            delta: z.number().int().min(-1000000).max(1000000).refine(n => n !== 0), expectedStock: z.number().int().min(0).max(1000000).optional(), reason: z.string().trim().min(3).max(300), currentPassword
+            delta: z.number().int().min(-1000000).max(1000000).refine(n => n !== 0), expectedStock: z.number().int().min(0).max(1000000).optional(), reason: z.string().trim().min(3).max(300), currentPassword:currentPassword.optional()
         }).strict().parse(req.body);
-        const s = await sensitive(req, data.currentPassword);
+        const s = await admin(req);
         const product = await transaction(async (tx) => {
             const rows = await tx.$queryRaw<any[]> `SELECT id,stock FROM "Product" WHERE id=${id(req)} FOR UPDATE`;
             if (!rows[0])
@@ -464,14 +552,14 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
         const where = {
             role: 'CUSTOMER' as const, ...(p.q ? { OR: [{ name: {
                             contains: p.q, mode: 'insensitive' as const
-                        } }, { email: {
+                        } }, {phone:{contains:p.q}}, { email: {
                             contains: p.q, mode: 'insensitive' as const
                         } }] } : {})
         };
         return {
             customers: await db.user.findMany({
                 where, select: {
-                    ...userSelect, _count: { select: { orders: true } }
+                    ...userSelect,orders:{where:{paymentStatus:'PAID'},orderBy:{createdAt:'desc'},take:1,select:{createdAt:true}}, _count: { select: { orders: true } }
                 }, take: p.take, skip: p.skip, orderBy: { name: 'asc' }
             }), total: await db.user.count({ where })
         };
@@ -486,7 +574,7 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
         if (!customer)
             throw new ApiError(404, 'NOT_FOUND', 'Cliente não encontrado.');
         return {
-            customer, orders: (await db.order.findMany({
+            customer,points:(await balance(db,customer.id)).balance, orders: (await db.order.findMany({
                 where: { userId: customer.id }, orderBy: { createdAt: 'desc' }, take: 50, include: { items: true }
             })).map(safeOrder)
         };
@@ -546,7 +634,7 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
         await admin(req);
         const data = couponInput.strict().parse(req.body);
         validateCoupon(data);
-        const s = await sensitive(req, data.currentPassword);
+        const s = await admin(req);
         const { currentPassword: _, ...values } = data;
         const coupon = await transaction(async (tx) => {
             const c = await tx.coupon.create({ data: values });
@@ -557,8 +645,8 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
     });
     app.patch('/api/admin/coupons/:id', limited, async (req) => {
         await admin(req);
-        const data = couponInput.partial().required({ currentPassword: true }).strict().parse(req.body);
-        const s = await sensitive(req, data.currentPassword);
+        const data = couponInput.partial().strict().parse(req.body);
+        const s = await admin(req);
         const { currentPassword: _, ...values } = data;
         const coupon = await transaction(async (tx) => {
             const old = await tx.coupon.findUnique({ where: { id: id(req) } });
@@ -617,9 +705,9 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
         const data = z.object({
             settings: z.object({
                 name: text.optional(), legalName:text.optional(), cnpj:z.string().regex(/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/).optional(), stateRegistration:z.string().trim().max(30).optional(), segment:text.optional(), number:text.optional(), complement:z.string().trim().max(200).optional(), whatsapp:z.string().max(30).optional(), phone: z.string().max(30).optional(), email: z.email().optional(), address: z.string().trim().max(500).optional(), openingHours: z.string().trim().max(500).optional(), city: text.optional(), state: z.string().regex(/^[A-Z]{2}$/).optional(), zipCode: z.string().regex(/^\d{5}-?\d{3}$/).optional(), neighborhood: text.optional(), addressConfirmed:z.enum(['true','false']).optional(), pixKey:z.string().trim().max(77).optional()
-            }).strict(), currentPassword
+            }).strict(), currentPassword:currentPassword.optional()
         }).strict().parse(req.body);
-        const s = await sensitive(req, data.currentPassword);
+        const s = data.settings.pixKey!==undefined?await sensitive(req,data.currentPassword||""):await admin(req);
         await transaction(async (tx) => {
             for (const [key, value] of Object.entries(data.settings))
                 if (value !== undefined)
@@ -641,7 +729,7 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
                         } } }
             }) };
     });
-    const staffOrderSelect={id:true,orderNumber:true,status:true,paymentStatus:true,fulfillmentType:true,totalCents:true,createdAt:true,pickedUpAt:true,user:{select:{name:true}},_count:{select:{items:true}}} as const;
+    const staffOrderSelect={guestName:true,id:true,orderNumber:true,status:true,paymentStatus:true,fulfillmentType:true,totalCents:true,createdAt:true,pickedUpAt:true,user:{select:{name:true}},_count:{select:{items:true}}} as const;
     app.get('/api/staff/dashboard',async req=>{
         await staff(req);
         const where={fulfillmentType:'PICKUP' as const};
@@ -673,7 +761,7 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
         };
         return { orders: await db.order.findMany({
                 where, select: {
-                    id: true, orderNumber: true, status: true, paymentStatus: true, fulfillmentType: true, totalCents: true, createdAt: true, pickedUpAt: true, user: { select: { name: true } }, _count: { select: { items: true } }
+                    id: true, orderNumber: true, status: true, paymentStatus: true, fulfillmentType: true, totalCents: true, createdAt: true, pickedUpAt: true, guestName:true,user: { select: { name: true } }, _count: { select: { items: true } }
                 }, orderBy: { createdAt: 'desc' }, take: p.take, skip: p.skip
             }) };
     });

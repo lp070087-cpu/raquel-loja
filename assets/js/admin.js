@@ -59,14 +59,14 @@ export async function montarPainel(role) {
       item.setAttribute('aria-current',String(selected));
     }
     document.getElementById('titulo-secao').textContent = section[1];
-    const subtitles={atendimento:'Consulte o código, receba e entregue os produtos.',dashboard:'Pedidos e movimentação da loja em um só lugar.',produtos:'Organize os produtos por categoria e atualize o catálogo.',categorias:'Organize as categorias e suas imagens.',pedidos:'Encontre pedidos por número, produto, cliente ou situação.',retiradas:'Acompanhe os pedidos para retirada na loja.',pagamentos:'Consulte os recebimentos confirmados no balcão.',relatorios:'Entenda os pedidos, produtos e recebimentos.',configuracoes:'Mantenha os dados públicos e o atendimento organizados.'};
-    document.getElementById('subtitulo-secao').textContent = subtitles[section[0]] || 'Consulte e gerencie os registros autorizados para sua conta.';
+    const subtitles={estoque:'Confira saldos, registre reposições e acompanhe movimentações.',clientes:'Pesquise contatos e consulte compras.',funcionarios:'Gerencie o acesso da equipe e os aparelhos de balcão.',cupons:'Configure descontos e recompensas por compra.', 'minha-conta':'Gerencie seus dados de acesso e a segurança da sua conta.',historico:'Consulte as operações realizadas no balcão.',atendimento:'Consulte o código, receba e entregue os produtos.',dashboard:'Pedidos e movimentação da loja em um só lugar.',produtos:'Organize os produtos por categoria e atualize o catálogo.',categorias:'Organize as categorias e suas imagens.',pedidos:'Encontre pedidos por número, produto, cliente ou situação.',retiradas:'Acompanhe os pedidos para retirada na loja.',pagamentos:'Consulte os recebimentos confirmados no balcão.',relatorios:'Entenda os pedidos, produtos e recebimentos.',configuracoes:'Mantenha os dados públicos e o atendimento organizados.'};
+    document.getElementById('subtitulo-secao').textContent = subtitles[section[0]] || 'Acompanhe o movimento da loja.';
     const slot = document.createElement('div');
     slot.innerHTML = carregamentoPainel(`Carregando ${section[1].toLowerCase()}`);
     content.dataset.section = section[0];
     content.replaceChildren(slot);
     window.scrollTo({top:0,behavior:'instant'});
-    try { await render(slot,section[0],draw); }
+    try { await render(slot,section[0],async()=>{const y=scrollY;await draw();if(location.hash==='#'+section[0])scrollTo(0,y)},user); }
     catch(error) {
       slot.innerHTML=`<div class="mensagem mensagem--erro" role="alert">${esc(error.message)}</div><button class="btn btn--contorno" type="button">Tentar novamente</button>`;
       slot.querySelector('button').addEventListener('click',draw);

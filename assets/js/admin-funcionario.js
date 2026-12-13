@@ -12,6 +12,7 @@ export function caminhoLista(path,key) {
   const state=estadoLista(key),query=new URLSearchParams({take:String(state.take),skip:String(state.skip)});
   if(state.q)query.set('q',state.q);
   if(state.status)query.set('status',state.status);
+  if(state.available)query.set('available',state.available);
   if(state.categoryId)query.set('categoryId',state.categoryId);
   if(state.stockStatus)query.set('stockStatus',state.stockStatus);
   return `${path}?${query}`;
@@ -21,7 +22,11 @@ export function controlesLista(root,key,items,data,refresh,{search='',statuses=f
   const wrapper=document.createElement('div');wrapper.className='admin-list-controls';
   wrapper.innerHTML=`<form class="admin-list-search">${search?`<label>${esc(search)}<input class="entrada" name="q" type="search" maxlength="100" value="${esc(state.q)}" placeholder="${esc(search)}"></label>`:''}${statuses?`<label>Situação<select class="entrada" name="status" aria-label="Situação"><option value="">${key==='staff-orders'?'Em atendimento':'Todas'}</option>${['PENDING','CONFIRMED','READY','SHIPPED','COMPLETED','CANCELLED'].map(status=>`<option value="${status}" ${state.status===status?'selected':''}>${esc(statusPedido(status))}</option>`).join('')}</select></label>`:''}<label>Registros por página<select class="entrada" name="take" aria-label="Registros por página">${[25,50,100].map(take=>`<option value="${take}" ${state.take===take?'selected':''}>${take}</option>`).join('')}</select></label><button class="btn btn--pequeno btn--contorno" type="submit">${search?'Buscar / aplicar':'Aplicar'}</button></form>`;
   wrapper.querySelector('form').addEventListener('submit',event=>{event.preventDefault();const form=event.currentTarget;state.q=form.elements.q?.value.trim()||'';state.status=form.elements.status?.value||'';state.take=Number(form.elements.take.value);state.skip=0;refresh();});
+  let timer
+  const searchBox=wrapper.querySelector('[name=q]')
+  searchBox?.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>{if(wrapper.isConnected){state.focus=true;wrapper.querySelector('form').requestSubmit()}},450)})
   list.prepend(wrapper);
+  if(state.focus&&searchBox){state.focus=false;searchBox.focus({preventScroll:true});searchBox.setSelectionRange(searchBox.value.length,searchBox.value.length)}
   const footer=document.createElement('div');footer.className='admin-actions';
   const total=typeof data.total==='number'?data.total:null;
   const hasNext=total!==null?state.skip+items.length<total:items.length===state.take;
@@ -39,7 +44,7 @@ export function tabelaEquipe(headers,rows) {
 }
 export function tabelaPedidos(orders,actions=false) {
   return `<div class="admin-orders-list">${tabelaEquipe(['Pedido','Cliente','Data','Total','Situação','Pagamento',...(actions?['Ações']:[])],orders.map(order=>[
-    `<span class="admin-order-id">${icone('sacola',19)}<strong>${esc(order.orderNumber)}</strong></span>`,esc(order.user?.name || order.customerName || 'Cliente'),dataEquipe(order.createdAt),moeda(order.totalCents/100),`<span class="admin-order-status" data-status="${esc(order.status)}">${esc(statusPedido(order.status))}</span>`,`<span class="admin-order-status" data-status="${order.paymentStatus==='PAID'?'PAID':'PENDING'}">${order.paymentStatus==='PAID'?'Recebido':'Pendente'}</span>`,
+    `<span class="admin-order-id">${icone('sacola',19)}<strong>${esc(order.orderNumber)}</strong></span>`,esc(order.user?.name || order.guestName || order.customerName || 'Cliente'),dataEquipe(order.createdAt),moeda(order.totalCents/100),`<span class="admin-order-status" data-status="${esc(order.status)}">${esc(statusPedido(order.status))}</span>`,`<span class="admin-order-status" data-status="${order.paymentStatus==='PAID'?'PAID':'PENDING'}">${order.paymentStatus==='PAID'?'Recebido':'Pendente'}</span>`,
     ...(actions?[`<button class="btn btn--pequeno btn--contorno" type="button" data-order="${esc(order.id)}">Ver detalhes</button>`]:[]),
   ]))}</div>`;
 }
@@ -49,10 +54,10 @@ export function tabelaHistorico(events) {
     dataEquipe(event.createdAt),esc(event.order?.orderNumber||event.orderNumber||event.orderId||'—'),esc(actions[event.action||event.type]||event.action||event.type||'Operação registrada'),esc(event.employee?.name||event.actor?.name||event.employeeId||'Equipe'),esc(event.reason||event.details?.reason||'—'),
   ]));
 }
-export async function montarFuncionario(root,section) {
+export async function montarFuncionario(root,section,refresh,user) {
   root.innerHTML=carregamentoPainel('Consultando o servidor');
   try {
-    if(section==='atendimento') { await montarAtendimento(root); return; }
+    if(section==='atendimento') { await montarAtendimento(root,user); return; }
     if(section==='dashboard') {
       const {metrics,recentOrders}=await api('/staff/dashboard');
       root.innerHTML=`<div class="admin-metrics">${[['Aguardando atendimento',metrics.pending],['Prontos para retirada',metrics.ready],['Retirados',metrics.completed]].map(([title,value])=>`<article class="cartao-metrica"><span class="cartao-metrica__rotulo">${esc(title)}</span><strong class="cartao-metrica__valor">${esc(value)}</strong></article>`).join('')}</div><h2>Últimos pedidos</h2>${tabelaPedidos(recentOrders)}`;return;

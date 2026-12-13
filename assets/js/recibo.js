@@ -23,7 +23,7 @@ export function reciboHtml(o,kind='sale',company=empresaAtual()){
  const customer=o.user||{};
  const balance=saldoPendente(o);
  const pix=balance>0?`<section class="pix-payment" data-pix-qr><b>PAGUE COM PIX</b><div>Escaneie o QR Code abaixo para realizar o pagamento.</div><div class="pix-image"></div><strong class="pix-value">VALOR: ${money(balance)}</strong></section>`:'';
- const demo=o.orderNumber?.startsWith('DEMO-')?'<div class="demo-warning">DEMONSTRAÇÃO — QR DE TESTE; NÃO UTILIZAR PARA PAGAMENTO.</div>':'';
+ const demo=(o.orderNumber?.startsWith('DEMO-')||globalThis.location?.hostname==='127.0.0.1')?'<div class="demo-warning">DEMONSTRAÇÃO — QR DE TESTE; NÃO UTILIZAR PARA PAGAMENTO.</div>':'';
  return `<article class="receipt">${demo}<header><h1>${esc(c.name)}</h1><b>${esc(c.segment)}</b><hr><b>${esc(c.legalName)}</b><div>CNPJ: ${esc(c.cnpj)}</div><div>IE: ${esc(c.stateRegistration)}</div><div>${esc(c.address)}, ${esc(c.number)}${c.complement?' '+esc(c.complement):''} —</div><div>${esc(c.neighborhood)} — ${esc(c.city)} - ${esc(c.state)}</div><div>CEP: ${esc(c.zipCode)}</div><hr><h2>${title}</h2></header>
  ${row('PEDIDO',o.orderNumber,'emphasis')}${row('Pagamento',o.status==='CANCELLED'?'CANCELADO':status[o.paymentStatus]||o.paymentStatus)}${row('Data',date(kind==='payment'?o.counterPayment?.createdAt||o.createdAt:kind==='pickup'?o.pickedUpAt:o.createdAt))}
  ${row('Cliente',customer.name||'Não informado')}${customer.phone?row('Telefone',customer.phone):''}<hr>

@@ -1,3 +1,4 @@
+import {modal,saved,options,inventory,preferences} from './operacoes.js'
 import {reciboAcoes,bindRecibos,abrirRecibo} from './recibo.js';
 import {cardsPagamentos,resumoRelatorios,organizarConfiguracoes,montarMapaConfiguracoes} from './admin-resumos.js';
 import {montarAcessosBalcao} from './admin-balcao.js';
@@ -46,8 +47,8 @@ function bindQuickValues(root, products, save) {
     const field = isPrice
       ? input('value','Preço (R$)',value,'required inputmode="decimal" maxlength="16"')
       : input('value','Quantidade final',value,'required type="number" min="0" max="1000000" step="1"');
-    editor(root,`${isPrice?'Editar preço':'Editar estoque'}: ${product.name}`,field +
-      (isPrice?'':input('reason','Motivo do ajuste','','required minlength="3" maxlength="300"'))+password(),async data => {
+    editor(root,`${isPrice?'Editar preço':'Editar estoque'}: ${product.name}`,field + (isPrice?'':'<p>Atual: '+product.stock+' un.</p>')+
+      (isPrice?'':select('reason','Motivo',[['Reposição','Reposição'],['Inventário','Inventário'],['Avaria','Avaria']],'Inventário')),async data => {
       const raw = data.value.trim();
       if (isPrice) {
         const valid = /^\d+(?:[,.]\d{1,2})?$/.test(raw);
@@ -57,7 +58,12 @@ function bindQuickValues(root, products, save) {
       } else {
         const stock = Number(raw);
         if (!raw || !Number.isInteger(stock) || stock < 0 || stock > 1000000 || stock === product.stock) throw new Error('Informe uma quantidade inteira diferente do estoque atual.');
-        await save(`/admin/stock/${encodeURIComponent(product.id)}`,'POST',{delta:stock-product.stock,expectedStock:product.stock,reason:data.reason.trim(),currentPassword:data.currentPassword});
+        await api('/admin/stock/'+encodeURIComponent(product.id),{method:'POST',body:{delta:stock-product.stock,expectedStock:product.stock,reason:data.reason.trim()}})
+        const old=product.stock;product.stock=stock
+        target.innerHTML=stock+' un. '+icone('lapis',14)
+        const metrics=root.querySelectorAll('.admin-stock-overview strong')
+        if(metrics.length===4){for(const [i,delta] of [[1,stock-old],[2,Number(stock>0&&stock<=5)-Number(old>0&&old<=5)],[3,Number(!stock)-Number(!old)]])metrics[i].textContent=Number(metrics[i].textContent)+delta}
+        await saved(root)
       }
     });
   });
@@ -69,7 +75,7 @@ function cardsGestao(items,type) {
     const product=type==='product';
     const photo=product?item.images?.[0]?.imageUrl:item.imageUrl;
     const image=photo?`<img class="admin-item-card__photo" src="${esc(photo.startsWith('public/')?'../'+photo:photo)}" alt="${esc(item.name)}" loading="lazy" decoding="async">`:'<div class="admin-item-card__photo admin-item-card__photo--empty">Sem foto</div>';
-    return `<article class="admin-item-card"><div class="admin-item-card__top"><span class="admin-tag ${item.active?'admin-tag--active':''}">${item.active?'Ativo':'Inativo'}</span><span class="micro texto-2">${product?stockIcon(item):'Categoria'}</span></div>${image}<h2>${esc(item.name)}</h2><p class="micro texto-2">${esc(product?item.sku:item.slug)}</p>${product?`<p class="admin-item-card__category">${esc(item.category?.name||'Sem categoria')}</p><dl class="admin-item-card__values"><div><dt>Preço</dt><dd>${quickValue('price',item,money(item.priceCents))}</dd></div><div><dt>Estoque</dt><dd>${quickValue('stock',item,esc(item.stock)+' un.')}</dd></div></dl>`:''}<div class="admin-item-card__actions">${button(`edit-${type}`,item.id,'Editar')}${item.active?button(`disable-${type}`,item.id,'Desativar'):''}</div></article>`;
+    return `<article class="admin-item-card"><div class="admin-item-card__top"><span class="admin-tag ${item.active?'admin-tag--active':''}">${item.active?'Ativo':'Inativo'}</span><span class="micro texto-2">${product?stockIcon(item):'Categoria'}</span></div>${image}<h2>${esc(item.name)}</h2><p class="micro texto-2">${esc(product?item.sku:item.slug+' · '+(item._count?.products??0)+' produtos')}</p>${product?`<p class="admin-item-card__category">${esc(item.category?.name||'Sem categoria')}</p><dl class="admin-item-card__values"><div><dt>Preço</dt><dd>${quickValue('price',item,money(item.priceCents))}</dd></div><div><dt>Estoque</dt><dd>${quickValue('stock',item,esc(item.stock)+' un.')}</dd></div></dl>`:''}<div class="admin-item-card__actions">${button(`edit-${type}`,item.id,'Editar')}${item.active?button(`disable-${type}`,item.id,'Desativar'):button('activate-'+type,item.id,'Ativar')}</div></article>`;
   }).join('')}</div>`;
 }
 function mount(root,html,actions='') {
@@ -90,8 +96,25 @@ function feedback(root,message,error=false) {
 function editor(root,title,fields,handler,submit='Salvar alterações') {
   const target=root.querySelector('[data-editor]');
   target.innerHTML=`<section class="painel admin-editor"><div class="painel__topo"><h2>${esc(title)}</h2></div><div class="painel__corpo"><form class="admin-editor-form"><div class="admin-field-grid">${fields}</div><p class="micro texto-2">A operação é validada no servidor e vinculada à sua conta.</p><p data-form-error role="alert"></p><div class="admin-actions"><button class="btn" type="submit">${submit}</button><button class="btn btn--contorno" type="button" data-close-editor>Cancelar</button></div></form></div></section>`;
+  const dialog=title==='Informações da loja'?null:modal(target)
   const form=target.querySelector('form');
-  form.querySelector('[data-close-editor]').addEventListener('click',()=>target.replaceChildren());
+  form.elements.photoFiles?.addEventListener('change',async event=>{
+    const preview=form.querySelector('.admin-photo-preview')
+    preview.querySelectorAll('[data-new]').forEach(el=>el.remove())
+    for(const file of Array.from(event.target.files).slice(0,10)){
+      if(file.type!=='image/jpeg'||file.size>8388608){form.querySelector('[data-form-error]').textContent='Use um JPG de até 8 MB.';continue}
+      const image=new Image();image.alt='Prévia da foto';image.dataset.new='true'
+      const url=URL.createObjectURL(file);image.onload=image.onerror=()=>URL.revokeObjectURL(url)
+      image.src=url;preview.append(image)
+    }
+  })
+  if(form.elements.value?.type==='number'&&form.elements.reason){
+  const v=form.elements.value
+  v.insertAdjacentHTML('afterend','<div class="admin-actions"><button type="button" class="btn btn--contorno" data-minus>−</button><button type="button" class="btn" data-plus>+</button></div>')
+  form.querySelector('[data-minus]').onclick=()=>v.stepDown()
+  form.querySelector('[data-plus]').onclick=()=>v.stepUp()
+  }
+  form.querySelector('[data-close-editor]').addEventListener('click',()=>dialog?dialog.close():target.replaceChildren());
   form.addEventListener('submit',async event=>{
     event.preventDefault(); if(!form.reportValidity())return;
     const controls=[...form.querySelectorAll('button')]; controls.forEach(control=>control.disabled=true);
@@ -101,7 +124,7 @@ function editor(root,title,fields,handler,submit='Salvar alterações') {
     finally { controls.forEach(control=>control.disabled=false); }
   });
   target.querySelector('input,select,textarea')?.focus({preventScroll:true});
-  target.scrollIntoView({block:'nearest',behavior:'auto'});
+
   return form;
 }
 function confirmChange(root,title,handler,extra='') {
@@ -137,11 +160,11 @@ function readCompatibilities(form) {
   });
 }
 
-export async function montarGestao(root,section,refresh) {
+export async function montarGestao(root,section,refresh,account) {
   root.innerHTML=carregamentoPainel('Consultando os dados da loja');
-  const save=async(path,method,body)=>{await api(path,{method,body});avisar('Alteração salva no servidor.');await refresh();};
+  const save=async(path,method,body)=>{await api(path,{method,body});await saved(root);avisar('Alteração salva no servidor.');await refresh();};
   try {
-    if(section==='atendimento') { await montarAtendimento(root); return; }
+    if(section==='atendimento') { await montarAtendimento(root,account); return; }
     if(section==='dashboard') {
       const {metrics:m,recentOrders}=await api('/admin/dashboard');
       const indicators=[
@@ -163,10 +186,10 @@ export async function montarGestao(root,section,refresh) {
       const state=estadoLista('admin-products'),filters=document.createElement('div');
       filters.className='admin-category-filters';filters.setAttribute('role','group');filters.setAttribute('aria-label','Filtrar produtos por categoria');
       filters.innerHTML=[{id:'',name:'Todas as categorias'},...categories].map(c=>`<button type="button" class="btn btn--pequeno btn--contorno" data-product-category="${esc(c.id)}" aria-pressed="${(state.categoryId||'')===c.id}">${esc(c.name)}</button>`).join('');
-      root.querySelector('[data-list]').prepend(filters);
+      const availability=document.createElement('select');availability.className='entrada';availability.setAttribute('aria-label','Disponibilidade');availability.innerHTML='<option value="">Toda disponibilidade</option><option value="yes">Em estoque</option><option value="no">Sem estoque</option>';availability.value=state.available||'';availability.onchange=()=>{state.available=availability.value;state.skip=0;refresh()};root.querySelector('[data-list]').prepend(filters,availability);
       filters.addEventListener('click',event=>{const button=event.target.closest('[data-product-category]');if(!button)return;state.categoryId=button.dataset.productCategory;state.skip=0;refresh();});
       const editProduct=p=>{
-        const form=editor(root,p.id?'Editar produto':'Novo produto',`${input('name','Nome',p.name,'required maxlength="200"')}${input('slug','Identificador da página',p.slug,'required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxlength="150"')}${input('sku','SKU',p.sku,'required maxlength="100"')}${input('price','Preço (R$)',p.priceCents===undefined?'':(p.priceCents/100).toFixed(2),'required type="number" min="0.01" max="1000000" step="0.01"')}${select('categoryId','Categoria',[['','Sem categoria'],...categories.map(c=>[c.id,c.name])],p.categoryId||'')}${!p.id?input('initialStock','Estoque inicial',0,'required type="number" min="0" step="1"'):''}${check('active','Produto ativo',p.active!==false)}<label class="admin-span">Descrição<textarea class="entrada" name="description" required maxlength="10000" rows="4">${esc(p.description||'')}</textarea></label>${camposFotos((p.images||[]).map(image=>image.imageUrl))}${compatibilityRows(p.compatibilities)}${password()}`,async(data,form)=>{
+        const form=editor(root,p.id?'Editar produto':'Novo produto',`${input('name','Nome',p.name,'required maxlength="200"')}${input('slug','Identificador da página',p.slug,'required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxlength="150"')}${input('sku','SKU',p.sku,'required maxlength="100"')}${input('price','Preço (R$)',p.priceCents===undefined?'':(p.priceCents/100).toFixed(2),'required type="number" min="0.01" max="1000000" step="0.01"')}${select('categoryId','Categoria',[['','Sem categoria'],...categories.map(c=>[c.id,c.name])],p.categoryId||'')}${!p.id?input('initialStock','Estoque inicial',0,'required type="number" min="0" step="1"'):''}${check('active','Produto ativo',p.active!==false)}<label class="admin-span">Descrição<textarea class="entrada" name="description" required maxlength="10000" rows="4">${esc(p.description||'')}</textarea></label>${camposFotos((p.images||[]).map(image=>image.imageUrl))}${compatibilityRows(p.compatibilities)}`,async(data,form)=>{
           const photoUrls=await enviarFotos(form); const body={name:data.name.trim(),slug:data.slug.trim(),sku:data.sku.trim(),description:data.description.trim(),priceCents:cents(data.price),categoryId:data.categoryId||null,active:form.elements.active.checked,images:photoUrls.map(safeUrl).filter(Boolean).map((imageUrl,position)=>({imageUrl,position})),compatibilities:readCompatibilities(form),currentPassword:data.currentPassword};
           if(!p.id)body.initialStock=Number(data.initialStock);
           await save(`/admin/products${p.id?`/${encodeURIComponent(p.id)}`:''}`,p.id?'PATCH':'POST',body);
@@ -178,25 +201,31 @@ export async function montarGestao(root,section,refresh) {
       root.querySelector('[data-new-product]').addEventListener('click',()=>editProduct({categoryId:state.categoryId||''}));
       root.addEventListener('click',event=>{
         const edit=event.target.closest('[data-edit-product]'),disable=event.target.closest('[data-disable-product]');
-        if(edit)editProduct(products.find(p=>p.id===edit.dataset.editProduct));
-        if(disable)confirmChange(root,'Desativar produto? O histórico dos pedidos será preservado.',data=>save(`/admin/products/${encodeURIComponent(disable.dataset.disableProduct)}`,'DELETE',data));
+        const activate=event.target.closest('[data-activate-product]');if(activate)editor(root,'Ativar produto?','',()=>save('/admin/products/'+encodeURIComponent(activate.dataset.activateProduct),'PATCH',{active:true}),'Ativar');if(edit)editProduct(products.find(p=>p.id===edit.dataset.editProduct));
+        if(disable)editor(root,'Desativar produto?','<p>O histórico será preservado.</p>',()=>save('/admin/products/'+encodeURIComponent(disable.dataset.disableProduct),'PATCH',{active:false}),'Desativar');
       }); return;
     }
     if(section==='categorias') {
       const {categories}=await api('/admin/categories');
       mount(root,cardsGestao(categories,'category'),button('new-category','','Nova categoria'));
-      const editCategory=c=>editor(root,c.id?'Editar categoria':'Nova categoria',input('name','Nome',c.name,'required maxlength="100"')+input('slug','Identificador',c.slug,'required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxlength="100"')+camposFotos(c.imageUrl?[c.imageUrl]:[],false)+check('active','Categoria ativa',c.active!==false)+password(),async(data,form)=>{const urls=await enviarFotos(form,false);return save(`/admin/categories${c.id?`/${encodeURIComponent(c.id)}`:''}`,c.id?'PATCH':'POST',{name:data.name.trim(),slug:data.slug.trim(),imageUrl:urls[0]||null,active:form.elements.active.checked,currentPassword:data.currentPassword});});
+      const editCategory=c=>editor(root,c.id?'Editar categoria':'Nova categoria',input('name','Nome',c.name,'required maxlength="100"')+input('slug','Identificador',c.slug,'required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxlength="100"')+camposFotos(c.imageUrl?[c.imageUrl]:[],false)+check('active','Categoria ativa',c.active!==false),async(data,form)=>{const urls=await enviarFotos(form,false);return save(`/admin/categories${c.id?`/${encodeURIComponent(c.id)}`:''}`,c.id?'PATCH':'POST',{name:data.name.trim(),slug:data.slug.trim(),imageUrl:urls[0]||null,active:form.elements.active.checked,currentPassword:data.currentPassword});});
       root.querySelector('[data-new-category]').addEventListener('click',()=>editCategory({}));
-      root.addEventListener('click',event=>{const edit=event.target.closest('[data-edit-category]'),disable=event.target.closest('[data-disable-category]');if(edit)editCategory(categories.find(c=>c.id===edit.dataset.editCategory));if(disable)confirmChange(root,'Desativar esta categoria?',data=>save(`/admin/categories/${encodeURIComponent(disable.dataset.disableCategory)}`,'DELETE',data));});return;
+      root.addEventListener('click',event=>{const edit=event.target.closest('[data-edit-category]'),disable=event.target.closest('[data-disable-category]');const enable=event.target.closest('[data-activate-category]');if(enable)editor(root,'Ativar categoria?','',()=>save('/admin/categories/'+encodeURIComponent(enable.dataset.activateCategory),'PATCH',{active:true}),'Ativar');if(edit)editCategory(categories.find(c=>c.id===edit.dataset.editCategory));if(disable)confirmChange(root,'Desativar esta categoria?',data=>save(`/admin/categories/${encodeURIComponent(disable.dataset.disableCategory)}`,'DELETE',data));});return;
     }
     if(section==='estoque') {
       const data=await api(caminhoLista('/admin/stock','admin-stock')),{products,movements}=data;
       const summary=data.summary;
-      mount(root,`${summary?`<div class="admin-stock-overview">${metrics([["Produtos cadastrados",summary.totalProducts],["Unidades em estoque",summary.totalUnits],["Estoque baixo (1 a 5)",summary.lowStock],["Sem estoque",summary.outOfStock]])}</div>`:""}<p class="admin-section-note">Visão geral de todo o estoque. Reposição: de 1 a 5 unidades. Produtos zerados aparecem separadamente.</p><div data-stock-list class="admin-stock-list">${tabelaEquipe(['Produto','Código / SKU','Preço','Disponível','Ação'],products.map(p=>[stockProduct(p),esc(p.sku),quickValue('price',p,money(p.priceCents)),quickValue('stock',p,`<span class="admin-tag ${p.stock===0?'admin-stock-badge--out':p.stock<=5?'admin-stock-badge--low':'admin-tag--active'}">${p.stock===0?'Sem estoque · ':p.stock<=5?'Baixo · ':''}${esc(p.stock)} un.</span>`),button('stock',p.id,'Ajustar estoque')]))}</div><h2>Últimas 50 movimentações</h2>${tabelaEquipe(['Data','Produto','Quantidade','Motivo','Responsável'],movements.map(m=>[dataEquipe(m.createdAt),esc(products.find(p=>p.id===m.entityId)?.name||m.entityId),esc(m.details?.delta),esc(m.details?.reason),esc(m.actor?.name||m.actorId||'Equipe')]))}`);
+      mount(root,`${summary?`<div class="admin-stock-overview">${metrics([["Produtos cadastrados",summary.totalProducts],["Unidades em estoque",summary.totalUnits],["Estoque baixo (1 a 5)",summary.lowStock],["Sem estoque",summary.outOfStock]])}</div>`:""}<p class="admin-section-note">Visão geral de todo o estoque. Reposição: de 1 a 5 unidades. Produtos zerados aparecem separadamente.</p><div data-stock-list class="admin-stock-list">${tabelaEquipe(['Produto','Código / SKU','Preço','Disponível','Ação'],products.map(p=>[stockProduct(p),esc(p.sku),quickValue('price',p,money(p.priceCents)),quickValue('stock',p,`<span class="admin-tag ${p.stock===0?'admin-stock-badge--out':p.stock<=5?'admin-stock-badge--low':'admin-tag--active'}">${p.stock===0?'Sem estoque · ':p.stock<=5?'Baixo · ':''}${esc(p.stock)} un.</span>`),`<input type="checkbox" data-pick="${esc(p.id)}" aria-label="Selecionar ${esc(p.name)}">`]))}</div><h2>Últimas 50 movimentações</h2>${tabelaEquipe(['Data','Produto','Quantidade','Motivo','Responsável'],movements.map(m=>[dataEquipe(m.createdAt),esc(products.find(p=>p.id===m.entityId)?.name||m.entityId),esc(m.details?.delta),esc(m.details?.reason),esc(m.actor?.name||m.actorId||'Equipe')]))}`);
       bindQuickValues(root,products,save);
       controlesLista(root.querySelector('[data-stock-list]'),'admin-stock',products,data,refresh,{search:'Buscar produto ou código'});
       const stockState=estadoLista('admin-stock'),filters=document.createElement('div');filters.className='admin-category-filters';filters.setAttribute('role','group');filters.setAttribute('aria-label','Filtrar disponibilidade do estoque');filters.innerHTML=[['all','Todos os produtos'],['low','Estoque baixo (1 a 5)'],['out','Sem estoque']].map(([value,title])=>`<button class="btn btn--pequeno btn--contorno" type="button" data-stock-status="${value}" aria-pressed="${(stockState.stockStatus||'all')===value}">${title}</button>`).join('');root.querySelector('[data-stock-list]').prepend(filters);filters.addEventListener('click',event=>{const button=event.target.closest('[data-stock-status]');if(!button)return;stockState.stockStatus=button.dataset.stockStatus;stockState.skip=0;refresh();});
-      root.addEventListener('click',event=>{const target=event.target.closest('[data-stock]');if(!target)return;const product=products.find(p=>p.id===target.dataset.stock);editor(root,`Ajustar estoque: ${product.name}`,`<p class="admin-span">Estoque atual: ${product.stock}. Use uma quantidade positiva para entrada ou negativa para saída.</p>${input('delta','Variação de unidades','','required type="number" min="-1000000" max="1000000" step="1"')}${input('reason','Motivo do ajuste','','required minlength="3" maxlength="300"')}${password()}`,async data=>{if(!Number.isInteger(Number(data.delta))||Number(data.delta)===0)throw new Error('Informe uma quantidade inteira diferente de zero.');await save(`/admin/stock/${encodeURIComponent(product.id)}`,'POST',{delta:Number(data.delta),reason:data.reason.trim(),currentPassword:data.currentPassword});});});return;
+      root.querySelectorAll('.admin-stock-overview article').forEach((card,index)=>{
+        const key=['all','all','low','out'][index]
+        card.tabIndex=0;card.setAttribute('role','button');card.style.cursor='pointer'
+        card.onclick=()=>filters.querySelector('[data-stock-status="'+key+'"]').click()
+        card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();card.click()}}
+      })
+      inventory(root,products,caminhoLista("/admin/selection","admin-stock"),editor,refresh);return;
     }
     if(section==='pedidos'||section==='retiradas') {
       const key=`admin-${section}`,data=await api(caminhoLista(section==='retiradas'?'/admin/pickups':'/admin/orders',key)),{orders}=data;
@@ -205,23 +234,23 @@ export async function montarGestao(root,section,refresh) {
     }
     if(section==='clientes') {
       const data=await api(caminhoLista('/admin/customers','admin-customers')),{customers}=data;
-      mount(root,tabelaEquipe(['Nome','E-mail','Telefone','Cadastro','Ação'],customers.map(c=>[personCell(c.name),esc(c.email),esc(c.phone||'—'),dataEquipe(c.createdAt),button('customer',c.id,'Ver pedidos')])));
-      controlesLista(root,'admin-customers',customers,data,refresh,{search:'Buscar por nome ou e-mail'});
-      root.addEventListener('click',async event=>{const target=event.target.closest('[data-customer]');if(!target)return;target.disabled=true;try{const {customer,orders}=await api(`/admin/customers/${encodeURIComponent(target.dataset.customer)}`);const box=root.querySelector('[data-editor]');box.innerHTML=`<section class="painel admin-editor"><div class="painel__corpo"><h2>${esc(customer.name)}</h2><p>${esc(customer.email)} · ${esc(customer.phone||'')}</p><h3>Pedidos do cliente</h3>${tabelaPedidos(orders,true)}</div></section>`;bindOrders(box,refresh);}catch(error){feedback(root,error.message,true);}finally{target.disabled=false;}});return;
+      mount(root,tabelaEquipe(['Nome','E-mail','Telefone','Cadastro','Pedidos','Última compra','Ação'],customers.map(c=>[personCell(c.name),esc(c.email),esc(c.phone||'—'),dataEquipe(c.createdAt),esc(c._count.orders),dataEquipe(c.orders?.[0]?.createdAt),button('customer',c.id,'Ver pedidos')])));
+      controlesLista(root,'admin-customers',customers,data,refresh,{search:'Buscar por nome, telefone ou e-mail'});
+      root.addEventListener('click',async event=>{const target=event.target.closest('[data-customer]');if(!target)return;target.disabled=true;try{const {customer,orders,points}=await api(`/admin/customers/${encodeURIComponent(target.dataset.customer)}`);const box=root.querySelector('[data-editor]');box.innerHTML=`<section class="painel admin-editor"><div class="painel__corpo"><h2>${esc(customer.name)}</h2><p>${esc(customer.email)} · ${esc(customer.phone||'')}</p><p>Fidelidade · ${esc(points)} pontos</p><h3>Pedidos do cliente</h3>${tabelaPedidos(orders,true)}</div></section>`;box.insertAdjacentHTML('beforeend','<button class="btn" data-dismiss>Fechar</button>');const d=modal(box);d.querySelector('[data-dismiss]').onclick=()=>d.close();bindOrders(box,refresh);}catch(error){feedback(root,error.message,true);}finally{target.disabled=false;}});return;
     }
     if(section==='funcionarios') {
       const data=await api(caminhoLista('/admin/employees','admin-employees')),{employees}=data;
-      mount(root,`<p class="texto-2">Cada funcionário deve primeiro <a href="../conta.html" target="_blank" rel="noopener">criar sua própria conta na loja</a>. Depois, libere o acesso pelo e-mail cadastrado. A senha individual nunca é definida aqui. Funcionários acessam atendimento, pedidos, retiradas, clientes e histórico. Produtos, estoque, pagamentos, relatórios e configurações ficam com a administração.</p>${tabelaEquipe(['Nome','E-mail','Perfil','Ação'],employees.map(e=>[personCell(e.name),esc(e.email),e.role==='ADMIN'?'Administração':'Funcionário',e.role==='STAFF'?button('revoke-employee',e.id,'Remover acesso da equipe'):'Conta administrativa protegida']))}`,button('grant-employee','','Liberar funcionário'));
+      mount(root,`<p class="texto-2">Cada funcionário deve primeiro <a href="../conta.html" target="_blank" rel="noopener">criar sua própria conta na loja</a>. Depois, libere o acesso pelo e-mail cadastrado. A senha individual nunca é definida aqui. Funcionários acessam atendimento, pedidos, retiradas, clientes e histórico. Produtos, estoque, pagamentos, relatórios e configurações ficam com a administração.</p><div class="rm-queue">${employees.map(e=>`<article class="rm-box"><h3>${esc(e.name)}</h3><p>${esc(e.email)}</p><strong>${e.role==='ADMIN'?'Proprietária / Administração':'Funcionário / Atendimento'}</strong><p>Acesso ativo · ${e.role==='ADMIN'?'Todas as áreas e gestão de acessos':'Atendimento, dashboard, pedidos, retiradas, clientes e histórico'}</p>${e.role==='STAFF'?button('revoke-employee',e.id,'Remover acesso da equipe'):'Conta protegida'}</article>`).join('')}</div>`,button('grant-employee','','Liberar funcionário'));
       root.querySelector('[data-grant-employee]').addEventListener('click',()=>editor(root,'Liberar acesso de funcionário',input('email','E-mail da conta já cadastrada','','required type="email" maxlength="254"')+password(),async data=>{const {user}=await api(`/admin/employees/find?email=${encodeURIComponent(data.email.trim())}`);await save(`/admin/employees/${encodeURIComponent(user.id)}`,'PATCH',{role:'STAFF',currentPassword:data.currentPassword});},'Autorizar funcionário'));
       controlesLista(root,'admin-employees',employees,data,refresh,{search:'Buscar funcionário por nome ou e-mail'});
       root.addEventListener('click',event=>{const target=event.target.closest('[data-revoke-employee]');if(target)confirmChange(root,'Remover o acesso de funcionário? As sessões da equipe serão invalidadas pelo servidor.',data=>save(`/admin/employees/${encodeURIComponent(target.dataset.revokeEmployee)}`,'PATCH',{role:'CUSTOMER',currentPassword:data.currentPassword}));});await montarAcessosBalcao(root,employees);return;
     }
     if(section==='cupons') {
       const data=await api(caminhoLista('/admin/coupons','admin-coupons')),{coupons}=data;
-      mount(root,tabelaEquipe(['Código','Desconto','Mínimo','Limite','Validade','Situação','Ações'],coupons.map(c=>[`<span class="admin-coupon-code">${icone('etiqueta',16)} ${esc(c.code)}</span>`,c.type==='PERCENT'?`${esc(c.value)}%`:money(c.value),money(c.minimumCents),esc(c.usageLimit??'Sem limite'),c.expiresAt?dataEquipe(c.expiresAt):'Sem expiração',c.active?'Ativo':'Inativo',`${button('edit-coupon',c.id,'Editar')} ${c.active?button('disable-coupon',c.id,'Desativar'):''}`])),button('new-coupon','','Novo cupom'));
+      mount(root,tabelaEquipe(['Código','Desconto','Mínimo','Limite','Validade','Situação','Ações'],coupons.map(c=>[`<span class="admin-coupon-code">${icone('etiqueta',16)} ${esc(c.code)}</span>`,c.type==='PERCENT'?`${esc(c.value)}%`:money(c.value),money(c.minimumCents),esc(c.usageLimit??'Sem limite'),c.expiresAt?dataEquipe(c.expiresAt):'Sem expiração',c.active?'Ativo':'Inativo',`${button('edit-coupon',c.id,'Editar')} ${c.active?button('disable-coupon',c.id,'Desativar'):''}`])),button('new-coupon','','Novo cupom'));await options(root,true,refresh);
       const dateValue=value=>value?new Date(new Date(value).getTime()-new Date(value).getTimezoneOffset()*60000).toISOString().slice(0,16):'';
       const editCoupon=c=>{
-        const form=editor(root,c.id?'Editar cupom':'Novo cupom',input('code','Código',c.code,'required maxlength="40" pattern="(?:[A-Za-z0-9_]|-)+"')+select('type','Tipo',[['PERCENT','Percentual (%)'],['FIXED','Valor fixo (R$)']],c.type||'PERCENT')+input('value','Desconto',c.value===undefined?'':c.type==='FIXED'?(c.value/100).toFixed(2):c.value,'required type="number" min="0.01" step="0.01"')+input('minimum','Compra mínima (R$)',(numeric(c.minimumCents)/100).toFixed(2),'required type="number" min="0" step="0.01"')+input('usageLimit','Limite total de usos (opcional)',c.usageLimit,'type="number" min="1" step="1"')+input('startsAt','Início (opcional)',dateValue(c.startsAt),'type="datetime-local"')+input('expiresAt','Expiração (opcional)',dateValue(c.expiresAt),'type="datetime-local"')+check('active','Cupom ativo',c.active!==false)+password(),async(data,form)=>{
+        const form=editor(root,c.id?'Editar cupom':'Novo cupom',input('code','Código',c.code,'required maxlength="40" pattern="(?:[A-Za-z0-9_]|-)+"')+select('type','Tipo',[['PERCENT','Percentual (%)'],['FIXED','Valor fixo (R$)']],c.type||'PERCENT')+input('value','Desconto',c.value===undefined?'':c.type==='FIXED'?(c.value/100).toFixed(2):c.value,'required type="number" min="0.01" step="0.01"')+input('minimum','Compra mínima (R$)',(numeric(c.minimumCents)/100).toFixed(2),'required type="number" min="0" step="0.01"')+input('usageLimit','Limite total de usos (opcional)',c.usageLimit,'type="number" min="1" step="1"')+input('startsAt','Início (opcional)',dateValue(c.startsAt),'type="datetime-local"')+input('expiresAt','Expiração (opcional)',dateValue(c.expiresAt),'type="datetime-local"')+check('active','Cupom ativo',c.active!==false),async(data,form)=>{
           const value=data.type==='FIXED'?cents(data.value):Number(data.value);
           if(data.type==='PERCENT'&&(!Number.isInteger(value)||value<1||value>100))throw new Error('Informe um percentual inteiro entre 1 e 100.');
           const startsAt=data.startsAt?new Date(data.startsAt).toISOString():null,expiresAt=data.expiresAt?new Date(data.expiresAt).toISOString():null;
@@ -243,12 +272,12 @@ export async function montarGestao(root,section,refresh) {
       mount(root,resumoRelatorios({summary,statuses,payments,topProducts,notice}));return;
     }
     if(section==='minha-conta') {
-      const {user}=await api('/profile');
-      mount(root,`<section class="painel"><div class="painel__corpo"><h2>Credenciais do painel</h2>
+      const user=account||(await api('/profile')).user;
+      mount(root,`<section class="painel"><div class="painel__corpo"><h2>${esc(user.name)}</h2><span class="admin-tag">Proprietária / Administração</span><h3>Segurança</h3>
         <p>E-mail de acesso: <strong>${esc(user.email)}</strong></p>
         <div class="admin-actions">${button('change-email','','Alterar e-mail')}${button('change-password','','Alterar senha')}</div>
         <p class="micro texto-2">Para autorizar um aparelho de balcão, use Funcionários → Acesso rápido do balcão.</p>
-      </div></section>`);
+      </div></section>`);await preferences(root,user);
       root.querySelector('[data-change-email]').addEventListener('click',()=>editor(root,'Alterar e-mail',
         input('email','Novo e-mail',user.email,'required type="email" maxlength="254" autocomplete="email"')+password(),
         data=>save('/profile','PATCH',{email:data.email.trim(),currentPassword:data.currentPassword})));
@@ -263,15 +292,15 @@ export async function montarGestao(root,section,refresh) {
     }
     if(section==='configuracoes') {
       const {settings}=await api('/admin/settings');
-      mount(root,'<section class="painel"><div class="painel__corpo"><h2>Formas de atendimento</h2><p>Retirada na loja ativa, com pagamento presencial e código de 5 dígitos.</p><label class="admin-check"><input type="checkbox" checked disabled> Retirada na loja ativa</label><label class="admin-check"><input type="checkbox" disabled aria-describedby="delivery-setting-notice"> Entrega em domicílio</label><p id="delivery-setting-notice" class="micro texto-2">Entrega desativada. A ativação ficará disponível após configurar as áreas atendidas, os valores e o processo de entrega. Nenhum frete é cobrado pelo site.</p></div></section><p class="texto-2">Dados empresariais e de contato. CNPJ, IE e CEP foram informados pelo responsável e não foram validados fiscalmente; o endereço informado é comercial.</p>');
+      mount(root,'');await options(root,false,refresh);const original=settings.pixKey;
       const fields=input('name','Nome fantasia',settings.name,'maxlength="200"')+input('legalName','Razão social',settings.legalName,'maxlength="200"')+input('segment','Atividade comercial',settings.segment,'maxlength="200"')+input('cnpj','CNPJ informado',settings.cnpj,'inputmode="numeric" maxlength="18"')+input('stateRegistration','Inscrição estadual informada',settings.stateRegistration,'maxlength="30"')+input('pixKey','Chave Pix para pagamentos por QR',settings.pixKey,'maxlength="77" autocomplete="off"')+input('phone','Telefone',settings.phone,'type="tel" maxlength="100"')+input('whatsapp','WhatsApp',settings.whatsapp,'type="tel" maxlength="30"')+input('email','E-mail público',settings.email,'type="email" maxlength="254"')+input('address','Endereço comercial — rua',settings.address,'maxlength="500"')+input('number','Número',settings.number,'maxlength="30"')+input('complement','Complemento',settings.complement,'maxlength="200"')+input('neighborhood','Bairro',settings.neighborhood,'maxlength="100"')+input('city','Cidade',settings.city,'maxlength="100"')+input('state','Estado (UF)',settings.state,'maxlength="2" pattern="[A-Za-z]{2}"')+input('zipCode','CEP',settings.zipCode,'inputmode="numeric" pattern="[0-9]{5}-?[0-9]{3}" maxlength="9"')+input('openingHours','Horário de atendimento',settings.openingHours,'maxlength="500"')+check('addressConfirmed','Endereço comercial confirmado para mostrar a rota',settings.addressConfirmed==='true')+password();
       const form=editor(root,'Informações da loja',fields,async(data,form)=>{
         const settings=Object.fromEntries(['name','legalName','segment','cnpj','stateRegistration','pixKey','phone','whatsapp','email','address','number','complement','openingHours','city','neighborhood'].filter(key=>data[key].trim()||['pixKey','phone','whatsapp','address','number','complement','openingHours'].includes(key)).map(key=>[key,data[key].trim()]));
         settings.addressConfirmed=form.elements.addressConfirmed.checked?'true':'false';
         if(data.state.trim())settings.state=data.state.trim().toUpperCase();
         if(data.zipCode.trim())settings.zipCode=data.zipCode.replace(/\D/g,'');
-        await save('/admin/settings','PATCH',{settings,currentPassword:data.currentPassword});
-      });organizarConfiguracoes(form);montarMapaConfiguracoes(form);form.querySelector('[data-close-editor]').remove();return;
+        if(settings.pixKey===original)delete settings.pixKey;await save('/admin/settings','PATCH',{settings,currentPassword:data.currentPassword||undefined});
+      });organizarConfiguracoes(form);const pw=form.elements.currentPassword;const toggle=()=>{pw.required=form.elements.pixKey.value.trim()!==original;pw.closest('label').hidden=!pw.required};form.elements.pixKey.oninput=toggle;toggle();montarMapaConfiguracoes(form);form.querySelector('[data-close-editor]').remove();return;
     }
     throw new Error('Seção não encontrada. Selecione uma opção do menu.');
   } catch(error) {
@@ -284,20 +313,26 @@ function bindOrders(root,refresh) {
   if(root.dataset.ordersBound==='true')return;
   root.dataset.ordersBound='true';
   root.addEventListener('click',async event=>{
-    const target=event.target.closest('[data-order]');if(!target)return;
+    const target=event.target.closest('[data-order]');if(!target)return;event.stopPropagation();
     target.disabled=true;
     try {
       const {order}=await api(`/admin/orders/${encodeURIComponent(target.dataset.order)}`);
       let area=root.querySelector('[data-editor]');
       if(!area){area=document.createElement('div');root.prepend(area);}
       area.innerHTML=`<section class="painel admin-editor"><div class="painel__corpo"><h2>Pedido ${esc(order.orderNumber)}</h2><p>${esc(order.user?.name||'Cliente')} · ${dataEquipe(order.createdAt)}</p><p>Situação: ${esc(statusPedido(order.status))} · Pagamento: ${order.paymentStatus==='PAID'?'recebido':'pendente'}</p>${tabelaEquipe(['Produto / SKU','Quantidade','Preço unitário','Total'],order.items.map(i=>[`${esc(i.nameSnapshot)}<br>${esc(i.skuSnapshot)}`,esc(i.quantity),money(i.unitPriceCents),money(i.totalCents)]))}<p>Subtotal: ${money(order.subtotalCents)} · Desconto: ${money(order.discountCents)} · Frete: ${money(order.shippingCents)}</p><p><strong>Total: ${money(order.totalCents)}</strong></p><div class="admin-actions"><a class="btn" href="#atendimento">Atender com código do cliente</a>${order.status==='PENDING'?button('status-order',order.id,'Confirmar preparação'):order.status==='CONFIRMED'?button('status-order',order.id,'Marcar pronto para retirada'):''}<button class="btn btn--contorno" type="button" data-close-order>Fechar detalhes</button></div><div data-status-form></div>${reciboAcoes(order)}</div></section>`;
+      if(order.fulfillmentType==='DELIVERY'){
+ const a=order.addressSnapshot||{},link=area.querySelector('a[href="#atendimento"]')
+ link.outerHTML=`<p>Entrega · ${esc(a.address)} · CEP ${esc(a.zip)} · ${esc(a.contact)}</p>${!['CANCELLED','COMPLETED'].includes(order.status)?button('deliver',order.id,'Confirmar recebimento e entrega')+button('cancel-delivery',order.id,'Cancelar entrega'):''}`
+ area.querySelector('[data-cancel-delivery]')?.addEventListener('click',()=>{const slot=area.querySelector('[data-status-form]');slot.innerHTML='<div data-editor></div>';editor(slot,'Cancelar e devolver unidades',input('reason','Motivo')+password(),async body=>{await api('/admin/delivery/'+encodeURIComponent(order.id)+'/cancel',{method:'POST',body});await refresh()})})
+ area.querySelector('[data-deliver]')?.addEventListener('click',()=>{const slot=area.querySelector('[data-status-form]');slot.innerHTML='<div data-editor></div>';editor(slot,'Confirmar entrega',select('method','Pagamento recebido',[['CASH','Dinheiro'],['PIX','Pix'],['CARD','Cartão']],'CASH')+password(),async body=>{await api('/admin/delivery/'+encodeURIComponent(order.id),{method:'POST',body});await refresh()})})
+ }
       bindRecibos(area,order);
-      area.querySelector('[data-close-order]').addEventListener('click',()=>area.replaceChildren());
+      area.querySelector('[data-close-order]').addEventListener('click',()=>area.querySelector('dialog')?.close());
       area.querySelector('[data-status-order]')?.addEventListener('click',()=>{
         const slot=area.querySelector('[data-status-form]');slot.innerHTML='<div data-editor></div>';
         editor(slot,'Atualizar etapa de preparação',password(),async data=>{await api(`/admin/orders/${encodeURIComponent(order.id)}/status`,{method:'PATCH',body:{status:order.status==='PENDING'?'CONFIRMED':'READY',currentPassword:data.currentPassword}});avisar('Etapa atualizada. O pagamento não foi alterado.');await refresh();});
       });
-      area.scrollIntoView({block:'nearest',behavior:'auto'});
+      modal(area);
     } catch(error) { feedback(root,error.message,true); }
     finally {target.disabled=false;}
   });

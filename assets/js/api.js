@@ -15,7 +15,17 @@ export async function getCsrf() {
   }).catch(error => { if (error instanceof ApiError) throw error; throw new ApiError('Não foi possível conectar à loja. Verifique sua conexão e tente novamente.', 0); }).finally(() => { csrfRequest = null; });
   return csrfRequest;
 }
-export async function api(path, options = {}) {
+const pending=new Map()
+export function api(path,options={}){
+ if(options.method && options.method!=='GET'){pending.clear();return request(path,options).finally(()=>pending.clear())}
+ if(options.signal||options.headers)return request(path,options)
+ if(!pending.has(path)){
+ const promise=request(path,options).finally(()=>{if(pending.get(path)===promise)pending.delete(path)})
+ pending.set(path,promise)
+ }
+ return pending.get(path)
+}
+async function request(path, options = {}) {
   const method = options.method || 'GET';
   const headers = new Headers(options.headers);
   if (options.body !== undefined) headers.set('Content-Type', 'application/json');

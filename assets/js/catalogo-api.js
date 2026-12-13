@@ -15,10 +15,11 @@ export function carregarCatalogo() {
     progresso.textContent = 'Carregando produtos e disponibilidade…';
     document.querySelector('main')?.prepend(progresso);
     try {
-      const resposta = await api('/products');
+      const [resposta,categoryData]=await Promise.all([api('/products'),api('/categories').catch(()=>null)]);
+      const originals=new Map(PRODUTOS.map(p=>[p.id,p]));
       if (!Array.isArray(resposta.products)) throw new Error('Catálogo indisponível.');
       const produtos = resposta.products.filter((p) => p.active !== false && Number(p.stock) > 0).map((p) => {
-        const original = PRODUTOS.find((item) => item.id === p.id) || {};
+        const original = originals.get(p.id) || {};
         return { ...original, ...p, nome: p.nome || p.name,
           preco: p.priceCents / 100, estoque: p.stock,
           descricao: p.descricao || p.description,
@@ -26,7 +27,7 @@ export function carregarCatalogo() {
       });
       PRODUTOS.splice(0, PRODUTOS.length, ...produtos);
       try {
-        const {categories}=await api('/categories');
+        const {categories}=categoryData;
         if(Array.isArray(categories))CATEGORIAS.splice(0,CATEGORIAS.length,...categories.filter(c=>c.active!==false).map(c=>{
           const original=categoriasOriginais.find(item=>item.slug===c.slug);
           const produto=produtos.find(p=>p.categoryId===c.id||p.categoria===c.slug);

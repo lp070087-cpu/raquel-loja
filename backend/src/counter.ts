@@ -28,8 +28,8 @@ export function registerCounter(app:FastifyInstance,db:PrismaClient,auth:(r:any)
      if(!identifier)return {error:404,code:'NOT_FOUND'};
      const r=await locked(tx,identifier,input.code);if(!r.order)return r;
      const o=await tx.order.findUniqueOrThrow({where:{id:r.order.id},include:{items:true,counterPayment:true,events:{orderBy:{createdAt:'asc'}},user:{select:{name:true,email:true}}}});
-     const {pickupCodeHash,pickupCodeEncrypted,pickupAttempts,pickupLockedUntil,...safe}=o;
-     return {order:safe};
+     const {pickupCodeHash,pickupCodeEncrypted,pickupAttempts,pickupLockedUntil,guestHash,idempotencyKey,...safe}=o;
+     return {order:{...safe,user:safe.user||{name:safe.guestName}}};
    },{timeout:15000});return checked(result);
  });
  app.post('/api/staff/orders/:id/payment',limited,async req=>{

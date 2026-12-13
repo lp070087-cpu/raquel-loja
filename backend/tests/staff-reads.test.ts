@@ -23,7 +23,7 @@ describe('staff operational reads and admin category filtering — simulated ORM
       await app.inject('/api/staff/customers?q=Lucas');const selection=db.user.findMany.mock.calls[0][0].select;
       expect(Object.keys(selection).sort()).toEqual(['_count','id','name','phone']);
       await app.inject('/api/staff/pickups?q=oleo&status=READY');const query=db.order.findMany.mock.calls[0][0];
-      expect(query.where).toMatchObject({fulfillmentType:'PICKUP',status:'READY'});expect(query.where.OR).toHaveLength(3);
+      expect(query.where).toMatchObject({fulfillmentType:'PICKUP',status:'READY'});expect(query.where.OR).toHaveLength(4);expect(query.where.OR).toContainEqual({guestName:{contains:'oleo',mode:'insensitive'}});
       expect(query.select).not.toHaveProperty('pickupCodeEncrypted');expect(query.select).not.toHaveProperty('pickupCodeHash');
     }finally{await app.close();}
   });
