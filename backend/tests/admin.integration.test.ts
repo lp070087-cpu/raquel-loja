@@ -83,9 +83,9 @@ describe.skipIf(process.env.RUN_DATABASE_INTEGRATION !== 'true')('Real ADMIN man
                 expect((await c.request(method, path, {})).statusCode).toBe(403);
         }
     });
-    it('requires actual current password and rejects unknown sensitive settings', async () => {
-        expect((await admin.request('POST', '/admin/categories', {
-            name: 'Blocked', slug: prefix, currentPassword: 'incorrect'
+    it('requires the current password for Pix changes and rejects unknown sensitive settings', async () => {
+        expect((await admin.request('PATCH', '/admin/settings', {
+            settings: { pixKey: 'test@exemplo.invalid' }, currentPassword: 'incorrect'
         })).statusCode).toBe(401);
         expect((await admin.request('PATCH', '/admin/settings', {
             settings: { DATABASE_URL: 'forbidden' }, currentPassword: password
@@ -94,7 +94,7 @@ describe.skipIf(process.env.RUN_DATABASE_INTEGRATION !== 'true')('Real ADMIN man
     });
     it('creates and edits categories and products with server money/images/compatibility', async () => {
         const cr = await admin.request('POST', '/admin/categories', {
-            name: 'Categoria testing', slug: prefix, currentPassword: password
+            name: 'Categoria testing', slug: prefix
         });
         expect(cr.statusCode).toBe(201);
         createdCategory = cr.json().category;
@@ -218,22 +218,6 @@ describe.skipIf(process.env.RUN_DATABASE_INTEGRATION !== 'true')('Real ADMIN man
                 actorId: admin.id, action: 'STORE_SETTINGS_UPDATED'
             } })).toBe(1);
     });
-    it('grants and revokes existing STAFF access, invalidating sessions and never promotes ADMIN', async () => {
-        expect((await admin.request('GET', '/admin/employees/find?email=' + encodeURIComponent(staff.email))).json().user.id).toBe(staff.id);
-        expect((await admin.request('PATCH', '/admin/employees/' + staff.id, {
-            role: 'CUSTOMER', currentPassword: password
-        })).statusCode).toBe(200);
-        expect((await staff.request('GET', '/staff/orders')).statusCode).toBe(401);
-        expect((await admin.request('PATCH', '/admin/employees/' + staff.id, {
-            role: 'STAFF', currentPassword: password
-        })).statusCode).toBe(200);
-        expect((await admin.request('PATCH', '/admin/employees/' + admin.id, {
-            role: 'CUSTOMER', currentPassword: password
-        })).statusCode).toBe(409);
-        expect((await admin.request('PATCH', '/admin/employees/' + customer.id, {
-            role: 'ADMIN', currentPassword: password
-        })).statusCode).toBe(400);
-    });
     it('uploads a bounded JPEG for ADMIN only and persists category image without catalog binary payloads',async()=>{
         const jpeg=readFileSync(new URL('../../public/produtos/pneus/pneu-01.jpg',import.meta.url));
         const marker=Buffer.from(prefix),segment=Buffer.alloc(4);segment[0]=255;segment[1]=254;segment.writeUInt16BE(marker.length+2,2);
@@ -249,6 +233,22 @@ describe.skipIf(process.env.RUN_DATABASE_INTEGRATION !== 'true')('Real ADMIN man
             expect(JSON.stringify(publicData)).not.toContain(payload.base64);
             expect((await admin.request('GET','/admin/stock?q='+encodeURIComponent(createdProduct.sku))).json().products.every((p:any)=>p.sku===createdProduct.sku)).toBe(true);
         }finally{await db.category.update({where:{id:createdCategory.id},data:{imageUrl:null}});await db.mediaAsset.delete({where:{id:imageUrl.split('/').at(-1)}});}
+    });
+    it('grants and revokes existing STAFF access, invalidating sessions and never promotes ADMIN', async () => {
+        expect((await admin.request('GET', '/admin/employees/find?email=' + encodeURIComponent(staff.email))).json().user.id).toBe(staff.id);
+        expect((await admin.request('PATCH', '/admin/employees/' + staff.id, {
+            role: 'CUSTOMER', currentPassword: password
+        })).statusCode).toBe(200);
+        expect((await staff.request('GET', '/staff/orders')).statusCode).toBe(401);
+        expect((await admin.request('PATCH', '/admin/employees/' + staff.id, {
+            role: 'STAFF', currentPassword: password
+        })).statusCode).toBe(200);
+        expect((await admin.request('PATCH', '/admin/employees/' + admin.id, {
+            role: 'CUSTOMER', currentPassword: password
+        })).statusCode).toBe(409);
+        expect((await admin.request('PATCH', '/admin/employees/' + customer.id, {
+            role: 'ADMIN', currentPassword: password
+        })).statusCode).toBe(400);
     });
     it('soft-disables referenced products and categories without destroying order snapshots', async () => {
         expect((await admin.request('DELETE', '/admin/products/' + createdProduct.id, { currentPassword: password })).statusCode).toBe(200);

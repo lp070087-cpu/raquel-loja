@@ -224,7 +224,7 @@ function desenharTitulo(e, moto, quantidade) {
     sub = `${quantidade} ${quantidade === 1 ? 'produto compatível' : 'produtos compatíveis'}, organizados por tipo. Os acessórios universais aparecem no fim.`;
   } else if (e.ofertas) {
     titulo = 'Ofertas da loja';
-    sub = 'Produtos com preço promocional. Os valores são demonstrativos nesta apresentação.';
+    sub = 'Produtos com preço promocional.';
   } else if (e.categorias.length === 1) {
     const c = categoriaPorSlug(e.categorias[0]);
     titulo = c ? c.nome : 'Catálogo';

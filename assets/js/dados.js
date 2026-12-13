@@ -619,20 +619,6 @@ export const FAQ = [
 ];
 
 /* --------------------------------------------------------- DADOS DO ADMIN -- */
-/* Credenciais da demonstração. NÃO é autenticação real. */
-export const ADMIN_DEMO = { usuario: 'admin', senha: 'demo123' };
-
-export const CLIENTES_DEMO = [
-  { nome: 'Rafael Andrade', telefone: '(81) 98812-4477', cidade: 'Recife', uf: 'PE', pedidos: 3, total: 486.7, desde: '2024-03-11' },
-  { nome: 'Juliana Prado', telefone: '(81) 99640-1203', cidade: 'Olinda', uf: 'PE', pedidos: 2, total: 339.8, desde: '2024-07-02' },
-  { nome: 'Marcos Vinícius', telefone: '(81) 98118-5566', cidade: 'Jaboatão', uf: 'PE', pedidos: 4, total: 812.4, desde: '2023-11-19' },
-  { nome: 'Camila Torres', telefone: '(81) 99273-8841', cidade: 'Paulista', uf: 'PE', pedidos: 1, total: 18.9, desde: '2025-01-08' },
-  { nome: 'Diego Freitas', telefone: '(81) 98660-2290', cidade: 'Caruaru', uf: 'PE', pedidos: 5, total: 1043.5, desde: '2023-06-24' },
-  { nome: 'Patrícia Lima', telefone: '(81) 99452-7712', cidade: 'Recife', uf: 'PE', pedidos: 2, total: 649.8, desde: '2024-09-30' },
-];
-
-/* --------------------------------------------------------- FRETE (DEMO) ---- */
-/* SIMULAÇÃO — nenhuma API é chamada. Ver assets/js/frete.js */
 export const OPCOES_FRETE_DEMO = [
   { id: 'pac', nome: 'PAC', transportadora: 'Correios', diasMin: 5, diasMax: 8, base: 22.9, porKg: 4.2 },
   { id: 'sedex', nome: 'SEDEX', transportadora: 'Correios', diasMin: 2, diasMax: 4, base: 34.9, porKg: 7.8 },

@@ -1,5 +1,4 @@
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
-import {randomBytes} from 'node:crypto';
 import {createRequire} from 'node:module';
 const require=createRequire(new URL('../backend/package.json',import.meta.url));
 const {parse}=require('dotenv'),{PrismaClient}=require('@prisma/client');
@@ -14,7 +13,10 @@ try{
  const existingResponse=await fetch(api,{headers,signal:AbortSignal.timeout(15000)});
  if(!existingResponse.ok)throw new Error('VERCEL_AUTHENTICATION_REQUIRED');
  const existing=(await existingResponse.json()).envs||[];
- const targets=[['production',local.DATABASE_URL,config.productionBranchId,'production'],['preview',local.TEST_DATABASE_URL,config.testingBranchId,'testing']];
+ const hasProduction=key=>existing.some(e=>e.key===key&&e.target?.includes('production'));
+ const productionOnly=process.argv.includes('--production-only');
+ const targets=[['production',local.DATABASE_URL,config.productionBranchId,'production']];
+ if(!productionOnly)targets.push(['preview',local.TEST_DATABASE_URL,config.testingBranchId,'testing']);
  for(const [target,url,id]of targets){
   if(!url)throw new Error('MISSING_DATABASE_CONFIGURATION');
   const parsed=new URL(url);if(!['require','verify-ca','verify-full'].includes(parsed.searchParams.get('sslmode')||''))throw new Error('DATABASE_TLS_REQUIRED');
@@ -23,19 +25,40 @@ try{
   try{const rows=await db.$queryRaw`SELECT current_setting('neon.branch_id',true) AS id`;if(rows[0]?.id!==id)throw new Error('REAL_DATABASE_BRANCH_MISMATCH');}finally{await db.$disconnect();}
  }
  let productionSecret;
- if(!existing.some(e=>e.key==='SESSION_SECRET'&&e.target?.includes('production'))){
+ if(!hasProduction('SESSION_SECRET')){
   const backup=new URL('backend/.env.vercel.production.local',root);
   try{productionSecret=parse(await readFile(backup,'utf8')).SESSION_SECRET;}catch{}
-  if(!productionSecret){productionSecret=randomBytes(48).toString('base64url');await writeFile(backup,'SESSION_SECRET='+productionSecret+'\n',{mode:0o600,flag:'wx'});}
+  if(!productionSecret||productionSecret.length<32)throw new Error('VERIFIED_PRODUCTION_SESSION_SECRET_REQUIRED');
+  const {decrypt,equal}=await import('../backend/dist/src/domain.js');
+  const {pickupHash}=await import('../backend/dist/src/pickup.js');
+  const db=new PrismaClient({datasourceUrl:local.DATABASE_URL,errorFormat:'minimal'});
+  try{
+   const pending=await db.order.findMany({
+    where:{fulfillmentType:'PICKUP',pickedUpAt:null,status:{in:['PENDING','READY','CONFIRMED']},pickupCodeEncrypted:{not:null}},
+    select:{id:true,pickupCodeHash:true,pickupCodeEncrypted:true}
+   });
+   for(const order of pending){
+    const code=decrypt(order.pickupCodeEncrypted,productionSecret);
+    const reservation=await db.pickupCodeReservation.findUnique({where:{codeHash:order.pickupCodeHash}});
+    if(!/^\d{5}$/.test(code)||!equal(pickupHash(code,productionSecret),order.pickupCodeHash)
+       ||reservation?.orderId!==order.id||reservation.consumedAt)throw new Error('ACTIVE_PICKUP_CODES_NOT_VERIFIED');
+   }
+  }catch{throw new Error('ACTIVE_PICKUP_CODES_NOT_VERIFIED');}finally{await db.$disconnect();}
  }
- if(!local.SESSION_SECRET||local.SESSION_SECRET.length<32)throw new Error('TESTING_SESSION_SECRET_REQUIRED');
+ const pixKey=process.env.RM_VERIFIED_PRODUCTION_PIX_KEY;
+ if(!hasProduction('PIX_KEY')){
+  const {isPixKey}=await import('../backend/dist/src/pix.js');
+  if(!pixKey||!isPixKey(pixKey))throw new Error('VERIFIED_PRODUCTION_PIX_REQUIRED');
+ }
+ if(!productionOnly&&(!local.SESSION_SECRET||local.SESSION_SECRET.length<32))throw new Error('TESTING_SESSION_SECRET_REQUIRED');
  for(const [target,url,id,branch]of targets){
   const values={DATABASE_URL:url,DATABASE_BRANCH:branch,NEON_BRANCH_ID:id,SESSION_SECRET:target==='production'?productionSecret:local.SESSION_SECRET,FRONTEND_URL:config.frontendUrl,FRONTEND_ORIGINS:config.frontendUrl,NODE_ENV:'production'};
+  if(target==='production')values.PIX_KEY=pixKey;
   for(const [key,value]of Object.entries(values)){
    if(existing.some(e=>e.key===key&&e.target?.includes(target))){report.variables.push({key,target,status:'preserved-existing'});continue;}
    if(!value)throw new Error('MISSING_REQUIRED_VALUE');
    if(!process.argv.includes('--apply')){report.variables.push({key,target,status:'ready'});continue;}
-   const secret=['DATABASE_URL','SESSION_SECRET'].includes(key);
+   const secret=['DATABASE_URL','SESSION_SECRET','PIX_KEY'].includes(key);
    const response=await fetch(api,{method:'POST',headers,body:JSON.stringify({key,value,type:secret?'sensitive':'plain',target:[target]}),signal:AbortSignal.timeout(15000)});
    if(!response.ok)throw new Error('VERCEL_VARIABLE_CREATE_FAILED_'+response.status);
    report.variables.push({key,target,status:'created'});

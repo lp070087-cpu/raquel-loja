@@ -147,7 +147,7 @@ export function montarHome() {
   document.getElementById('titulo-ofertas').innerHTML = tituloSecao({
     etiqueta: 'Ofertas',
     titulo: 'Preço promocional nesta semana',
-    texto: 'Descontos aplicados direto no preço. Os valores são demonstrativos nesta apresentação.',
+    texto: 'Confira os produtos com preço promocional.',
     linha: true,
     acao: { href: 'catalogo.html?ofertas=1', rotulo: 'Ver todas as ofertas' },
   });
@@ -182,6 +182,7 @@ export function montarHome() {
     centro: true,
   });
   const alvoAval = document.getElementById('grade-avaliacoes');
+  alvoAval.closest('section').hidden = AVALIACOES.length === 0;
   alvoAval.innerHTML = AVALIACOES.slice(0, 6).map(cardAvaliacao).join('');
   cascata(alvoAval, 50);
 

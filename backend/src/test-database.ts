@@ -10,7 +10,8 @@ export function assertIsolatedTestDatabase(testUrl: string, primaryUrl?: string)
 }
 
 export function assertTestingBranch(testUrl: string, primaryUrl: string | undefined, branch: string | undefined) {
-    if (branch !== 'testing')
+    const namedQa = /^qa-rm-motos-publicacao-\d{8}$/.test(branch ?? '') && /^br-[a-z0-9-]+$/.test(process.env.TEST_NEON_BRANCH_ID ?? '');
+    if (branch !== 'testing' && !namedQa)
         throw new Error('Database tests require the explicitly confirmed Neon branch testing. Production is forbidden.');
     if (!primaryUrl)
         throw new Error('DATABASE_URL is required to verify test database isolation.');

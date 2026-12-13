@@ -11,26 +11,6 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "has": [
-        {
-          "type": "host",
-          "value": "raquel-loja-git-codex-rm-motos-preview-lp070087-5894s-projects\\.vercel\\.app"
-        }
-      ],
-      "destination": "https://raquel-loja-ew91-git-codex-rm-mo-3172f0-lp070087-5894s-projects.vercel.app/api/:path*"
-    },
-    {
-      "source": "/api/:path*",
-      "has": [
-        {
-          "type": "host",
-          "value": "raquel-loja\\.vercel\\.app"
-        }
-      ],
-      "destination": "https://raquel-loja-ew91.vercel.app/api/:path*"
-    },
-    {
-      "source": "/api/:path*",
       "destination": "/api/index"
     }
   ],

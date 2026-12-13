@@ -85,7 +85,7 @@ export function registerAdmin(app: FastifyInstance, db: PrismaClient, auth: (req
         }else{
             await staff(req);const order=await db.order.findUnique({where:{orderNumber:input.orderNumber},select:{totalCents:true,paymentStatus:true,status:true,counterPayment:{select:{amountCents:true}},events:{where:{type:'COUNTER_PAYMENT'},select:{details:true}}}});
             if(!order)throw new ApiError(404,'ORDER_NOT_FOUND','Pedido não encontrado.');
-            if(order.paymentStatus!=='PENDING'||order.status==='CANCELLED')throw new ApiError(409,'PAYMENT_NOT_PENDING','Não há saldo pendente para este pedido.');
+            if(order.paymentStatus!=='PENDING'||['CANCELLED','COMPLETED'].includes(order.status))throw new ApiError(409,'PAYMENT_NOT_PENDING','Não há saldo pendente para este pedido.');
             amountCents=pendingPixAmount(order);
             if(!amountCents)throw new ApiError(409,'PAYMENT_NOT_PENDING','Não há saldo pendente para este pedido.');
             const company=await companySettings(db,true);

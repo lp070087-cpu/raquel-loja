@@ -19,5 +19,7 @@ export async function assertRealNeonIsolation(primary:string,testing:string) {
       }finally{await db.$disconnect();}
     }
   }
+  const expected = process.env.TEST_NEON_BRANCH_ID;
+  if(expected && ids[1]!==expected) throw new Error('UNEXPECTED_TEST_NEON_BRANCH');
   if(ids[0]===ids[1]) throw new Error('SAME_REAL_NEON_BRANCH_BLOCKED');
 }
