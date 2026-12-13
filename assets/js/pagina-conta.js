@@ -31,7 +31,7 @@ export async function montarConta() {
   listenAuthFields(root);
   window.addEventListener('raquel:session-expired',()=>{ if(user) { user=null; esquecerConta(); renderAuth(); message('Sua sessão expirou. Entre novamente para continuar.',true); } });
   root.addEventListener('change',event=>{ const form=event.target.closest('[data-form="motorcycle"]'); if(form && ['brand','model','version'].includes(event.target.name)) motorcycleOptions(form,event.target.name); });
-  frame('<div class="conta-skeleton" aria-label="Carregando sua conta"></div><div class="conta-skeleton"></div>');
+  frame(`<div class="rm-auth rm-auth--customer" aria-busy="true">${authVisual()}<div class="rm-auth__side"><div class="rm-auth__main"><span role="status">Carregando sua conta…</span></div></div></div>`);
   const params=new URLSearchParams(location.search);
   const fragment = new URLSearchParams(location.hash.slice(1));
   resetToken = fragment.get('reset') || params.get('reset');
