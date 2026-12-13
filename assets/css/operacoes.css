@@ -17,7 +17,7 @@
   min-inline-size: 0;
 }
 .rm-box,
-.rm-queue details,
+.rm-queue .rm-queue-card,
 .rm-bell[open] {
   background: #fff;
   border: 1px solid #dee4ec;
@@ -76,22 +76,25 @@
   gap: 12px;
   align-items: start;
 }
-.rm-queue details {
-  margin: 0;
-  transition: border-color 0.16s;
-}
-.rm-queue summary,
-.rm-bell summary {
-  cursor: pointer;
+.rm-queue .rm-queue-card {
+  display: grid;
+  gap: 5px;
+  width: 100%;
   min-height: 44px;
-  align-content: center;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: border-color .16s, background-color .16s;
 }
-.rm-queue summary span,
-.rm-queue summary strong {
-  display: block;
-  margin-block: 5px;
-}
-.rm-queue details[open],
+.rm-queue-reference { font-size: 1.13rem; }
+.rm-queue-action { margin-top: 3px; font-weight: 700; text-decoration: underline; }
+.rm-queue-card:hover { border-color: #d9a600; background: #fffaf0; }
+.rm-queue-card:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .rm-queue .rm-queue-card { transition: none; } }
+.rm-bell summary { cursor: pointer; min-height: 44px; align-content: center; }
 .rm-queue .rm-selected {
   border-color: #d9a600;
   box-shadow: inset 4px 0 #feca14;

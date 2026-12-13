@@ -13,24 +13,33 @@ export async function montarAtendimento(root,account) {
     <p>Digite o código apresentado pelo cliente para conferir os produtos e o total do pedido.</p><form id="atendimento-busca">
     <div class="campo"><label class="campo__rotulo" for="atendimento-codigo">Código de retirada</label><input class="entrada" id="atendimento-codigo" inputmode="numeric" pattern="[0-9]{5}" minlength="5" maxlength="5" autocomplete="off" required></div>
     <button class="btn" type="submit">Consultar pedido</button></form><p id="atendimento-feedback" role="status" aria-live="polite"></p><div id="atendimento-resultado"></div></section>`;
-  const form=root.querySelector('form'),feedback=root.querySelector('#atendimento-feedback'),result=root.querySelector('#atendimento-resultado');let order,code;
-  const queue=central(root,user);const codeField=form.querySelector('#atendimento-codigo');
+  const form=root.querySelector('form'),feedback=root.querySelector('#atendimento-feedback'),result=root.querySelector('#atendimento-resultado');let order,code,selectedId,selectedReference,recoveryRequired,isBusy=false;
+  const queue=central(root,user,selectOrder);const codeField=form.querySelector('#atendimento-codigo');
   let timer,lastCode;
-  form.addEventListener('input',()=>{clearTimeout(timer);result.replaceChildren();order=null;lastCode=null;queue.open(null);if(/^\d{5}$/.test(codeField.value))timer=setTimeout(()=>form.requestSubmit(),450);});
+  form.addEventListener('input',()=>{
+    clearTimeout(timer);code=null;lastCode=null;
+    if(selectedId&&order) render();
+    else {result.replaceChildren();order=null;queue.open(null);}
+    if(!recoveryRequired&&/^\d{5}$/.test(codeField.value))timer=setTimeout(()=>form.requestSubmit(),450);
+  });
   const names={CASH:'Dinheiro',PIX:'Pix presencial',CARD:'Cartão na maquininha',ON_PICKUP:'Definido no balcão'};
   function draw(){
     const closed=['COMPLETED','CANCELLED'].includes(order.status);
-    result.innerHTML=`<h3>Pedido ${esc(order.orderNumber)}</h3><p>Cliente: ${esc(order.user.name)}</p><ul>${order.items.map(i=>`<li>${esc(i.nameSnapshot)} — ${i.quantity} × ${moeda(i.unitPriceCents/100)}</li>`).join('')}</ul><p><strong>Total: ${moeda(order.totalCents/100)}</strong></p><p>Situação: ${esc(({COMPLETED:'Retirado',CANCELLED:'Cancelado',PENDING:'Aguardando atendimento',CONFIRMED:'Pagamento recebido',READY:'Pronto para retirada'})[order.status]||order.status)}</p><p>Pagamento: ${order.paymentStatus==='PAID'?'Confirmado':'Pendente'} · ${esc(names[order.paymentMethod]||order.paymentMethod)}</p>
-    ${!closed&&order.paymentStatus==='PENDING'?`<div class="campo"><label class="campo__rotulo" for="atendimento-metodo">Método recebido no balcão</label><select class="entrada" id="atendimento-metodo" required><option value="">Escolha o pagamento recebido</option><option value="CASH">Dinheiro</option><option value="PIX">Pix presencial</option><option value="CARD">Cartão na maquininha</option></select></div>`:''}
-    ${!closed&&confirmRecipient?'<label class="admin-check"><input type="checkbox" id="atendimento-titular"> Conferi o cliente e os itens apresentados no balcão</label>':''}
-    ${!closed?`<button class="btn" type="button" data-balcao="complete" ${order.paymentStatus==='PAID'&&!confirmRecipient?'':'disabled'}>${order.paymentStatus==='PAID'?'Concluir retirada':'Receber e entregar'}</button>`:''}
-    ${!closed&&order.paymentStatus==='PENDING'?'<button class="btn btn--contorno" type="button" data-balcao="cancel" ' +(confirmRecipient?'disabled':'')+'>Cancelar pedido e devolver estoque</button>':''}
+    const verified=Boolean(code)&&!recoveryRequired;
+    const reference=selectedReference||order.orderNumber;
+    result.innerHTML=`<h3>Pedido ${esc(reference)}</h3><p>Cliente: ${esc(order.user.name)}</p><ul>${order.items.map(i=>`<li>${esc(i.nameSnapshot)} — ${i.quantity} × ${moeda(i.unitPriceCents/100)}</li>`).join('')}</ul>${order.discountCents>0?`<p>Desconto: ${moeda(order.discountCents/100)}</p>`:''}<p><strong>Total: ${moeda(order.totalCents/100)}</strong></p><p>Situação: ${esc(({COMPLETED:'Retirado',CANCELLED:'Cancelado',PENDING:'Aguardando atendimento',CONFIRMED:'Pagamento recebido',READY:'Pronto para retirada'})[order.status]||order.status)}</p><p>Pagamento: ${order.paymentStatus==='PAID'?'Confirmado':'Pendente'} · ${esc(names[order.paymentMethod]||order.paymentMethod)}</p>
+    ${recoveryRequired?'<p role="alert">Retirada bloqueada até a recuperação autorizada do código pela administração.</p>':!closed&&!verified?'<p>Consulte o código de retirada apresentado pelo cliente para habilitar as ações.</p>':''}
+    ${selectedId?'<button class="btn btn--contorno" type="button" data-clear-selection>Consultar outro pedido</button>':''}
+    ${!closed&&order.paymentStatus==='PENDING'?`<div class="campo"><label class="campo__rotulo" for="atendimento-metodo">Método recebido no balcão</label><select class="entrada" id="atendimento-metodo" required ${verified?'':'disabled'}><option value="">Escolha o pagamento recebido</option><option value="CASH">Dinheiro</option><option value="PIX">Pix presencial</option><option value="CARD">Cartão na maquininha</option></select></div>`:''}
+    ${!closed&&verified&&confirmRecipient?'<label class="admin-check"><input type="checkbox" id="atendimento-titular"> Conferi o cliente e os itens apresentados no balcão</label>':''}
+    ${!closed?`<button class="btn" type="button" data-balcao="complete" ${verified&&order.paymentStatus==='PAID'&&!confirmRecipient?'':'disabled'}>${order.paymentStatus==='PAID'?'Concluir retirada':'Receber e entregar'}</button>`:''}
+    ${!closed&&order.paymentStatus==='PENDING'?'<button class="btn btn--contorno" type="button" data-balcao="cancel" ' +(!verified||confirmRecipient?'disabled':'')+'>Cancelar pedido e devolver estoque</button>':''}
     ${order.counterPayment?`<p class="micro">Recebimento registrado em ${esc(new Date(order.counterPayment.createdAt).toLocaleString('pt-BR'))}. Funcionário: ${esc(order.counterPayment.employeeId)}.</p>`:''}
     ${(!closed && ['PENDING','PAID'].includes(order.paymentStatus)) || (order.status==='COMPLETED' && order.paymentStatus==='PAID') ? reciboAcoes(order) : ''}
     ${order.pickedUpAt?`<p>Entrega registrada em ${esc(new Date(order.pickedUpAt).toLocaleString('pt-BR'))}.</p>`:''}`;
   }
   result.addEventListener('change',()=>{
-    const verified=!confirmRecipient||result.querySelector('#atendimento-titular')?.checked;
+    const verified=Boolean(code)&&!recoveryRequired&&(!confirmRecipient||result.querySelector('#atendimento-titular')?.checked);
     const complete=result.querySelector('[data-balcao="complete"]'),cancel=result.querySelector('[data-balcao="cancel"]');
     if(complete)complete.disabled=!verified||!(order.paymentStatus==='PAID'||result.querySelector('#atendimento-metodo')?.value);
     if(cancel)cancel.disabled=!verified;
@@ -45,20 +54,55 @@ export async function montarAtendimento(root,account) {
       </dl><div class="admin-actions"><button type="button" class="btn" data-receipt="sale">Comprovante / 2ª via</button><button type="button" class="btn btn--contorno" data-next-order>Atender outro pedido</button></div></section>`;
     bindRecibos(result,completed);
     result.querySelector('[data-next-order]').onclick=()=>{
-      form.reset();result.replaceChildren();order=null;lastCode=null;code=null;queue.open(null);feedback.textContent='';codeField.focus();
+      reset();codeField.focus();
     };
     if(openReceipt){result.querySelector('[data-receipt]').focus({preventScroll:true});abrirRecibo(completed);}
   }
-  async function lookup(){
-    const data=await api('/staff/orders/lookup',{method:'POST',body:{code}});
-    order=data.order;queue.open(order.id);
+  function reset(){
+    clearTimeout(timer);form.reset();result.replaceChildren();
+    order=null;lastCode=null;code=null;selectedId=null;selectedReference=null;recoveryRequired=false;
+    queue.open(null);feedback.textContent='';
+    codeField.disabled=false;form.querySelector('button').disabled=false;
+  }
+  function render(){
+    queue.open(order.id);
     if(order.status==='COMPLETED'&&order.paymentStatus==='PAID'&&order.pickedUpAt)drawCompleted(order);
     else {draw();bindRecibos(result,order);}
   }
-  async function busy(fn){codeField.disabled=true;for(const b of root.querySelectorAll('.atendimento-real button'))b.disabled=true;feedback.textContent='Consultando o servidor…';try{await fn();feedback.textContent='Operação confirmada pelo servidor.';}catch(e){lastCode=null;feedback.textContent=e.message;result.querySelectorAll('[data-balcao]').forEach(b=>b.disabled=true);}finally{codeField.disabled=false;for(const b of form.querySelectorAll('button'))b.disabled=false;}}
-  form.addEventListener('submit',e=>{e.preventDefault();clearTimeout(timer);if(codeField.disabled||!form.reportValidity())return;if(lastCode===codeField.value&&order)return;code=codeField.value;lastCode=code;result.innerHTML='';busy(()=>lookup());});
+  function selectOrder(id,reference){
+    if(isBusy)return;
+    reset();selectedId=id;selectedReference=reference;
+    busy(async()=>{
+      const data=await api(`/staff/orders/${encodeURIComponent(id)}/attendance`);
+      order=data.order;recoveryRequired=data.pickupRecoveryRequired;render();
+      result.scrollIntoView({block:'nearest'});
+      if(!recoveryRequired)codeField.focus({preventScroll:true});
+    },'Pedido aberto para conferência.');
+  }
+  async function lookup(candidate){
+    const data=await api('/staff/orders/lookup',{method:'POST',body:{code:candidate,...(selectedId?{expectedOrderId:selectedId}:{})}});
+    code=candidate;lastCode=candidate;order=data.order;recoveryRequired=false;render();
+  }
+  async function busy(fn,message='Operação confirmada pelo servidor.'){
+    isBusy=true;codeField.disabled=true;
+    for(const b of form.querySelectorAll('button'))b.disabled=true;
+    feedback.textContent='Consultando o servidor…';
+    try{await fn();feedback.textContent=message;}
+    catch(e){lastCode=null;feedback.textContent=e.message;}
+    finally{isBusy=false;codeField.disabled=recoveryRequired;form.querySelector('button').disabled=recoveryRequired;}
+  }
+  form.addEventListener('submit',e=>{
+    e.preventDefault();clearTimeout(timer);
+    if(isBusy||recoveryRequired||!form.reportValidity())return;
+    if(lastCode===codeField.value&&order)return;
+    code=null;
+    if(!selectedId)result.replaceChildren();
+    busy(()=>lookup(codeField.value),'Código conferido pelo servidor.');
+  });
   result.addEventListener('click',e=>{
-    const button=e.target.closest('[data-balcao]');if(!button||button.disabled)return;const action=button.dataset.balcao;const body={code};
+    if(isBusy)return;
+    if(e.target.closest('[data-clear-selection]')){reset();codeField.focus();return;}
+    const button=e.target.closest('[data-balcao]');if(!button||button.disabled||!code||recoveryRequired)return;const action=button.dataset.balcao;const body={code};
     if(confirmRecipient)body.recipientConfirmed=result.querySelector('#atendimento-titular')?.checked===true;
     if(action==='complete'){body.receivedAndDelivered=true;if(order.paymentStatus==='PENDING'){body.method=result.querySelector('select').value;if(!body.method)return;}}
     if(action==='cancel'){const reason=prompt('Motivo do cancelamento (mínimo 3 caracteres):');if(!reason||reason.trim().length<3)return;body.reason=reason.trim();if(!confirm('Cancelar o pedido e devolver os itens ao estoque?'))return;}
@@ -69,7 +113,7 @@ export async function montarAtendimento(root,account) {
         order={...order,...done,status:'COMPLETED',paymentStatus:'PAID',
           counterPayment:order.counterPayment||{createdAt:done.pickedUpAt,employee:{name:user.name}}};
         queue.open(null);queue.poll();drawCompleted(order,true);
-      }else await lookup();
+      }else await lookup(code);
     });
   });
 }

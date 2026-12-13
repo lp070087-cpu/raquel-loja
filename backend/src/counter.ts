@@ -20,19 +20,28 @@ export function registerCounter(app:FastifyInstance,db:PrismaClient,auth:(r:any)
    return {order:o};
  }
  function checked(result:any){if(result.code==='PICKUP_RECOVERY_REQUIRED')throw new ApiError(409,result.code,'Retirada bloqueada. A administração deve verificar o titular presencialmente.');if(result.error)throw new ApiError(result.error,result.code,'Confira pedido, código e situação do atendimento.');return result;}
+ async function attendance(client:Prisma.TransactionClient,id:string,pickupOnly=false){
+     const o=await client.order.findUnique({where:{id,...(pickupOnly?{fulfillmentType:'PICKUP' as const}:{})},include:{items:true,counterPayment:{include:{employee:{select:{name:true}}}},events:{orderBy:{createdAt:'asc'}},user:{select:{name:true,email:true,phone:true}}}});
+     if(!o)throw new ApiError(404,'NOT_FOUND','Pedido não encontrado.');
+     const {pickupCodeHash,pickupCodeEncrypted,pickupAttempts,pickupLockedUntil,guestHash,idempotencyKey,...safe}=o;
+     return {order:{...safe,user:safe.user||{name:safe.guestName}},pickupRecoveryRequired:pickupRecoveryRequired(o,secret,recovery)};
+ }
+ app.get('/api/staff/orders/:id/attendance',async req=>{
+   await staff(req);
+   const {id}=z.object({id:z.string().min(1).max(100)}).parse(req.params);
+   return attendance(db,id,true);
+ });
  app.get('/api/staff/pickup-options',async req=>{await staff(req);return {confirmRecipient:recovery};});
  app.post('/api/staff/orders/lookup',limited,async req=>{
-   const operator=await staff(req);const input=z.object({identifier:z.string().trim().min(1).max(100).optional(),code:codeInput}).strict().parse(req.body);
+   const operator=await staff(req);const input=z.object({identifier:z.string().trim().min(1).max(100).optional(),expectedOrderId:z.string().min(1).max(100).optional(),code:codeInput}).strict().parse(req.body);
    if(input.identifier&&(!recovery||operator.user.role!=='ADMIN'))throw new ApiError(403,'FORBIDDEN','A busca excepcional é administrativa e está disponível durante a recuperação.');
    const result=await db.$transaction(async tx=>{
      // The reserved HMAC is unique across orders; never search by plaintext code.
      const reservation=input.identifier?null:await tx.pickupCodeReservation.findUnique({where:{codeHash:pickupHash(input.code,secret)},select:{orderId:true}});
      const identifier=input.identifier||reservation?.orderId;
-     if(!identifier)return {error:404,code:'NOT_FOUND'};
+     if(!identifier||input.expectedOrderId&&identifier!==input.expectedOrderId)return {error:404,code:'NOT_FOUND'};
      const r=await locked(tx,identifier,input.code);if(!r.order)return r;
-     const o=await tx.order.findUniqueOrThrow({where:{id:r.order.id},include:{items:true,counterPayment:{include:{employee:{select:{name:true}}}},events:{orderBy:{createdAt:'asc'}},user:{select:{name:true,email:true,phone:true}}}});
-     const {pickupCodeHash,pickupCodeEncrypted,pickupAttempts,pickupLockedUntil,guestHash,idempotencyKey,...safe}=o;
-     return {order:{...safe,user:safe.user||{name:safe.guestName}}};
+     return attendance(tx,r.order.id);
    },{timeout:15000});return checked(result);
  });
  app.post('/api/staff/orders/:id/payment',limited,async req=>{

@@ -1,7 +1,39 @@
 import { api } from './api.js';
 import { esc, icone, moeda } from './utils.js';
 
-export function central(root, user) {
+const relativeTime=new Intl.RelativeTimeFormat('pt-BR',{numeric:'always'});
+export function waitTime(timestamp, now=Date.now()){
+  const minutes=Math.max(0,Math.floor((now-Date.parse(timestamp))/60000));
+  if(minutes<1)return 'Agora';
+  if(minutes<60)return relativeTime.format(-minutes,'minute');
+  if(minutes<1440)return relativeTime.format(-Math.floor(minutes/60),'hour');
+  return relativeTime.format(-Math.floor(minutes/1440),'day');
+}
+
+export function orderReferences(orders, previous=new Map()){
+  const references=new Map(),used=new Set();
+  const unique=[...new Map(orders.map(order=>[order.id,order])).values()];
+  unique.sort((a,b)=>a.id.localeCompare(b.id));
+  for(const order of unique){
+    const reference=previous.get(order.id);
+    if(reference===undefined)continue;
+    references.set(order.id,reference);
+    used.add(Number(reference));
+  }
+  for(const order of unique){
+    if(references.has(order.id))continue;
+    let hash=2166136261;
+    for(const char of order.orderNumber)hash=Math.imul(hash^char.charCodeAt(0),16777619);
+    const base=(hash>>>0)%100000;
+    let number=base;
+    while(used.has(number))number=(number+1)%100000;
+    used.add(number);
+    references.set(order.id,String(number).padStart(5,'0'));
+  }
+  return references;
+}
+
+export function central(root, user, onSelect) {
   const bell = document.createElement('div');
   bell.className = 'rm-notifications';
   bell.innerHTML = `<button class="btn btn--contorno rm-bell-button" aria-expanded="false" aria-label="Notificações" type="button">${icone('sino',20)}<b>0</b></button>
@@ -21,13 +53,13 @@ export function central(root, user) {
   let stored=[];
   try { const data=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(data))stored=data; } catch {}
   const read=new Set(stored), seen=new Set();
-  let timer, running=false, recent=[], selected, first=true;
+  let timer, running=false, recent=[], selected, first=true, references=new Map();
   const hour=ts=>new Date(ts).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Recife'});
   function open(id) {
     selected=id;
     for(const node of list.querySelectorAll('[data-id]')){
       node.classList.toggle('rm-selected',node.dataset.id===id);
-      if(node.dataset.id===id)node.open=true;
+      node.setAttribute('aria-pressed',String(node.dataset.id===id));
     }
   }
   function mark(ids){
@@ -41,7 +73,7 @@ export function central(root, user) {
     trigger.setAttribute('aria-label',`Notificações, ${unread.length} não lidas`);
     const rows=localStorage.getItem('rm_notices_'+user.id)==='unread'?unread:recent;
     notices.innerHTML=rows.map(o=>`<div class="rm-notice-row">
-      <button class="link-simples" data-notice="${esc(o.id)}">${esc(o.orderNumber)} · ${hour(o.createdAt)}</button>
+      <button class="link-simples" data-notice="${esc(o.id)}">${esc(references.get(o.id))} · ${hour(o.createdAt)}</button>
       ${read.has(o.id)?'<span>Lida</span>':`<button class="link-simples" data-mark="${esc(o.id)}">Marcar como lida</button>`}</div>`).join('')||'<p>Você está em dia!</p>';
     panel.querySelector('[data-all]').disabled=!unread.length;
   }
@@ -62,34 +94,39 @@ export function central(root, user) {
     if(target.dataset.mark){mark([target.dataset.mark]);return;}
     const id=target.dataset.notice;
     mark([id]);close();
-    let el=[...grid.children].find(x=>x.dataset.id===id);
-    if(!el){const order=recent.find(o=>o.id===id);if(!order)return;el=card(order);grid.append(el);}
-    open(id);el.querySelector('summary').focus({preventScroll:true});
-    el.scrollIntoView({block:'nearest'});
+    onSelect(id,references.get(id));
   };
-  function card(o){
-    const el=document.createElement('details');
-    el.dataset.id=o.id;el.dataset.version=o.updatedAt;
-    el.innerHTML=`<summary><b>${esc(o.orderNumber)} · ${esc(o.user?.name||o.guestName||'Cliente')}</b>
+  function card(o, reference){
+    const el=document.createElement('button');
+    el.type='button';el.className='rm-queue-card';
+    el.dataset.id=o.id;el.dataset.version=o.updatedAt;el.dataset.reference=reference;
+    el.setAttribute('aria-pressed',String(selected===o.id));
+    el.classList.toggle('rm-selected',selected===o.id);
+    el.innerHTML=`<strong class="rm-queue-reference">Pedido ${esc(reference)}</strong>
+      <b>${esc(o.user?.name||o.guestName||'Cliente')}</b>
       <span>${hour(o.createdAt)} · <time></time> · ${o.items.reduce((sum,item)=>sum+item.quantity,0)} un.</span>
-      <strong>${moeda(o.totalCents/100)}</strong> ${({PENDING:'Aguardando',READY:'Pronto',CONFIRMED:'Confirmado'})[o.status]||''}
-      · ${o.paymentStatus==='PAID'?'Pago':'Pagamento pendente'}</summary>
-      ${o.items.map(item=>`<p>${item.quantity} × ${esc(item.nameSnapshot)}</p>`).join('')}`;
-    el.ontoggle=()=>{if(el.open&&!read.has(o.id))mark([o.id]);};
+      <span><strong>${moeda(o.totalCents/100)}</strong> · ${esc(({PAID:'Pago',PENDING:'Pagamento pendente',REFUNDED:'Reembolsado',CANCELLED:'Pagamento cancelado'})[o.paymentStatus]||o.paymentStatus)}</span>
+      <span class="rm-queue-action">Abrir atendimento</span>`;
+    el.onclick=()=>{if(!read.has(o.id))mark([o.id]);onSelect(o.id,reference);};
     return el;
   }
-  function updateGrid(area, orders, keep=[]){
+  function updateGrid(area, orders){
     const nodes=new Map([...area.children].map(el=>[el.dataset.id,el]));
-    for(const el of nodes.values())if(!orders.some(o=>o.id===el.dataset.id)&&!keep.some(o=>o.id===el.dataset.id&&el.open))el.remove();
+    const active=new Set(orders.map(o=>o.id));
+    for(const el of nodes.values())if(!active.has(el.dataset.id))el.remove();
     orders.forEach((o,i)=>{
+      const reference=references.get(o.id);
       let el=nodes.get(o.id);
-      if(el?.dataset.version!==o.updatedAt){
-        const next=card(o);next.open=!!el?.open||selected===o.id;
+      if(el?.dataset.version!==o.updatedAt||el.dataset.reference!==reference){
+        const next=card(o,reference);
         if(!read.has(o.id)&&!first)next.classList.add('rm-new');
+        const focused=el===document.activeElement;
         el?.remove();el=next;
+        area.insertBefore(el,area.children[i]||null);
+        if(focused)el.focus({preventScroll:true});
       }
       if(el!==area.children[i])area.insertBefore(el,area.children[i]||null);
-      el.querySelector('time').textContent=Math.max(0,Math.floor((Date.now()-Date.parse(o.createdAt))/60000))+' min';
+      el.querySelector('time').textContent=waitTime(o.createdAt);
     });
   }
   function playNotice(){
@@ -109,9 +146,10 @@ export function central(root, user) {
     try{
       const data=await api('/staff/queue');
       recent=data.recent;
+      references=orderReferences([...data.orders,...(data.older||[]),...recent],references);
       if(!first&&recent.some(o=>!seen.has(o.id)&&!read.has(o.id)))playNotice();
       recent.forEach(o=>seen.add(o.id));notifications();
-      updateGrid(grid,data.orders,recent);
+      updateGrid(grid,data.orders);
       updateGrid(older,data.older||[]);
       older.closest('section').hidden=!older.children.length;
       status.textContent=`${data.orders.length?'':'Sem retiradas aguardando hoje. '}Atualizado às ${hour(Date.now())}.`;
