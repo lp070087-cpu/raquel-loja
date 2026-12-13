@@ -4,13 +4,13 @@ export function authBrand() {
   return '<a class="marca" href="/index.html" aria-label="RM Motos, início"><span class="marca__simbolo"><span class="marca__mono" data-letras="2" aria-hidden="true">RM</span></span><span class="marca__texto"><span class="marca__nome"><span class="marca__forte">RM</span><span class="marca__resto">Motos</span></span></span></a>';
 }
 
-export function authVisual(team = false) {
+export function authVisual() {
   return `<aside class="rm-auth__visual" aria-label="RM Motos">
     ${authBrand()}
     <div class="rm-auth__visual-copy">
-      <div class="rm-auth__kicker">${icone(team ? 'painel' : 'moto', 19)} ${team ? 'Área da equipe' : 'Peças e acessórios'}</div>
-      <p class="rm-auth__headline">${team ? 'Sua loja.<br>Seu controle.' : 'Sua próxima aventura começa aqui.'}</p>
-      <p>${team ? 'Gerencie seus pedidos, produtos, estoque e atendimento em um só lugar.' : 'Acompanhe seus pedidos, encontre as peças certas para sua moto e aproveite os benefícios da RM Motos.'}</p>
+      <div class="rm-auth__kicker">${icone('moto', 19)} Peças e acessórios</div>
+      <p class="rm-auth__headline">Sua próxima aventura começa aqui.</p>
+      <p>Acompanhe seus pedidos, encontre as peças certas para sua moto e aproveite os benefícios da RM Motos.</p>
     </div>
   </aside>`;
 }
